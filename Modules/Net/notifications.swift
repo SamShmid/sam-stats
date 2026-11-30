@@ -13,53 +13,33 @@ import Cocoa
 import Kit
 
 class Notifications: NotificationsWrapper {
-    private let connectionID: String = "connection"
     private let interfaceID: String = "interface"
     private let localID: String = "localIP"
-    private let publicID: String = "publicIP"
     private let wifiID: String = "wifi"
     
-    private var connectionState: Bool = false
-    private var connectionThreshold: Int = 2
     private var interfaceState: Bool = false
     private var localIPState: Bool = false
-    private var publicIPState: Bool = false
     private var wifiState: Bool = false
     
-    private var connection: Bool?
-    private var connectionCount: Int = 0
     private var interface: String?
     private var localIP: String?
-    private var publicIP: String?
     private var wifi: String?
     
     private var localIPCount: Int = 0
     private var localIPThreshold: Int = 3
-    private var publicIPCount: Int = 0
-    private var publicIPThreshold: Int = 3
     
     private var interfaceInit: Bool = false
     private var localIPInit: Bool = false
-    private var publicIPInit: Bool = false
     private var wifiInit: Bool = false
     
     public init(_ module: ModuleType) {
-        super.init(module, [self.connectionID, self.interfaceID, self.localID, self.publicID, self.wifiID])
+        super.init(module, [self.interfaceID, self.localID, self.wifiID])
         
-        self.connectionState = Store.shared.bool(key: "\(self.module)_notifications_connection_state", defaultValue: self.connectionState)
-        self.connectionThreshold = Store.shared.int(key: "\(self.module)_notifications_connection_threshold", defaultValue: self.connectionThreshold)
         self.interfaceState = Store.shared.bool(key: "\(self.module)_notifications_interface_state", defaultValue: self.interfaceState)
         self.localIPState = Store.shared.bool(key: "\(self.module)_notifications_localIP_state", defaultValue: self.localIPState)
-        self.publicIPState = Store.shared.bool(key: "\(self.module)_notifications_publicIP_state", defaultValue: self.publicIPState)
         self.wifiState = Store.shared.bool(key: "\(self.module)_notifications_wifi_state", defaultValue: self.wifiState)
         
         self.addArrangedSubview(PreferencesSection([
-            PreferencesRow(localizedString("Status"), component: PreferencesSwitch(
-                action: self.toggleConnectionState, state: self.connectionState, with: StepperInput(
-                    self.connectionThreshold, range: NSRange(location: 1, length: 9), visibileUnit: false,
-                    callback: self.changeWidgetConnectionThreshold
-                )
-            )),
             PreferencesRow(localizedString("Network interface"), component: self.switchView(
                 action: #selector(self.toggleInterfaceState),
                 state: self.interfaceState
@@ -67,10 +47,6 @@ class Notifications: NotificationsWrapper {
             PreferencesRow(localizedString("Local IP"), component: self.switchView(
                 action: #selector(self.toggleLocalIPState),
                 state: self.localIPState
-            )),
-            PreferencesRow(localizedString("Public IP"), component: self.switchView(
-                action: #selector(self.toggleNPublicIPState),
-                state: self.publicIPState
             )),
             PreferencesRow(localizedString("WiFi network"), component: self.switchView(
                 action: #selector(self.toggleWiFiState),
@@ -94,15 +70,6 @@ class Notifications: NotificationsWrapper {
             if let ip = self.validLocalIP(value.laddr) {
                 self.localIP = ip
                 self.localIPInit = true
-            }
-        }
-        if !self.publicIPInit {
-            if let v4 = value.raddr.v4 {
-                self.publicIP = v4
-                self.publicIPInit = true
-            } else if let v6 = value.raddr.v6 {
-                self.publicIP = v6
-                self.publicIPInit = true
             }
         }
         if !self.wifiInit {
@@ -137,30 +104,6 @@ class Notifications: NotificationsWrapper {
             }
         }
         
-        if self.publicIPState {
-            let addr = value.raddr.v4 ?? value.raddr.v6
-            if addr != self.publicIP {
-                self.publicIPCount += 1
-                if self.publicIPCount >= self.publicIPThreshold {
-                    var subtitle = ""
-                    if let prev = self.publicIP {
-                        subtitle = localizedString("Previous IP", prev)
-                    }
-                    if let new = addr {
-                        if !subtitle.isEmpty {
-                            subtitle += "\n"
-                        }
-                        subtitle += localizedString("New IP", new)
-                    }
-                    self.newNotification(id: self.publicID, title: localizedString("Public IP changed"), subtitle: subtitle)
-                    self.publicIP = addr
-                    self.publicIPCount = 0
-                }
-            } else {
-                self.publicIPCount = 0
-            }
-        }
-        
         if self.wifiState {
             if let ssid = value.wifiDetails.ssid {
                 if ssid != self.wifi {
@@ -181,36 +124,6 @@ class Notifications: NotificationsWrapper {
         return nil
     }
     
-    internal func connectivityCallback(_ value: Network_Connectivity) {
-        guard self.connectionState else { return }
-        
-        if self.connection == nil {
-            self.connection = value.status
-            return
-        }
-        
-        if self.connection != value.status {
-            self.connectionCount += 1
-        } else {
-            self.connectionCount = 0
-        }
-        
-        if self.connectionCount >= self.connectionThreshold {
-            let title: String = value.status ? localizedString("Internet connection established") : localizedString("Internet connection lost")
-            self.newNotification(id: self.connectionID, title: title, subtitle: nil)
-            self.connection = value.status
-            self.connectionCount = 0
-        }
-    }
-    
-    @objc private func toggleConnectionState(_ sender: NSControl) {
-        self.connectionState = controlState(sender)
-        Store.shared.set(key: "\(self.module)_notifications_connection_state", value: self.connectionState)
-    }
-    @objc private func changeWidgetConnectionThreshold(_ newValue: Int) {
-        self.connectionThreshold = newValue
-        Store.shared.set(key: "\(self.module)_notifications_connection_threshold", value: newValue)
-    }
     @objc private func toggleInterfaceState(_ sender: NSControl) {
         self.interfaceState = controlState(sender)
         Store.shared.set(key: "\(self.module)_notifications_interface_state", value: self.interfaceState)
@@ -218,10 +131,6 @@ class Notifications: NotificationsWrapper {
     @objc private func toggleLocalIPState(_ sender: NSControl) {
         self.localIPState = controlState(sender)
         Store.shared.set(key: "\(self.module)_notifications_localIP_state", value: self.localIPState)
-    }
-    @objc private func toggleNPublicIPState(_ sender: NSControl) {
-        self.publicIPState = controlState(sender)
-        Store.shared.set(key: "\(self.module)_notifications_publicIP_state", value: self.publicIPState)
     }
     @objc private func toggleWiFiState(_ sender: NSControl) {
         self.wifiState = controlState(sender)

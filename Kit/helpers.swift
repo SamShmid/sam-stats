@@ -13,7 +13,6 @@
 import Cocoa
 import ServiceManagement
 import UserNotifications
-import WebKit
 import Metal
 import IOKit.pwr_mgt
 import WidgetKit
@@ -615,91 +614,6 @@ public func syncShell(_ args: String) -> String {
     let output = String(data: data, encoding: .utf8) ?? ""
     
     return output
-}
-
-public func isNewestVersion(currentVersion: String, latestVersion: String) -> Bool {
-    let currentNumber = currentVersion.replacingOccurrences(of: "v", with: "")
-    let latestNumber = latestVersion.replacingOccurrences(of: "v", with: "")
-    
-    let currentArray = currentNumber.condenseWhitespace().split(separator: ".")
-    let latestArray = latestNumber.condenseWhitespace().split(separator: ".")
-    let component: ([Substring], Int) -> Int = { arr, i in
-        arr.indices.contains(i) ? Int(arr[i]) ?? 0 : 0
-    }
-    
-    var current = Version(major: component(currentArray, 0), minor: component(currentArray, 1), patch: component(currentArray, 2))
-    var latest = Version(major: component(latestArray, 0), minor: component(latestArray, 1), patch: component(latestArray, 2))
-    
-    if let patch = currentArray.last, patch.contains("-") {
-        let arr = patch.split(separator: "-")
-        if let patchNumber = arr.first {
-            current.patch = Int(patchNumber) ?? 0
-        }
-        if let beta = arr.last {
-            current.beta = Int(beta.replacingOccurrences(of: "beta", with: "")) ?? 0
-        }
-    }
-    
-    if let patch = latestArray.last, patch.contains("-") {
-        let arr = patch.split(separator: "-")
-        if let patchNumber = arr.first {
-            latest.patch = Int(patchNumber) ?? 0
-        }
-        if let beta = arr.last {
-            latest.beta = Int(beta.replacingOccurrences(of: "beta", with: "")) ?? 0
-        }
-    }
-    
-    // current is not beta + latest is not beta
-    if current.beta == nil && latest.beta == nil {
-        if latest.major > current.major {
-            return true
-        }
-        
-        if latest.minor > current.minor && latest.major >= current.major {
-            return true
-        }
-        
-        if latest.patch > current.patch && latest.minor >= current.minor && latest.major >= current.major {
-            return true
-        }
-    }
-    
-    // current version is beta + last version is not beta
-    if current.beta != nil && latest.beta == nil {
-        if latest.major > current.major {
-            return true
-        }
-        
-        if latest.minor > current.minor && latest.major >= current.major {
-            return true
-        }
-        
-        if latest.patch >= current.patch && latest.minor >= current.minor && latest.major >= current.major {
-            return true
-        }
-    }
-    
-    // current version is beta + last version is beta
-    if current.beta != nil && latest.beta != nil {
-        if latest.major > current.major {
-            return true
-        }
-        
-        if latest.minor > current.minor && latest.major >= current.major {
-            return true
-        }
-        
-        if latest.patch >= current.patch && latest.minor >= current.minor && latest.major >= current.major {
-            return true
-        }
-        
-        if latest.beta! > current.beta! && latest.patch >= current.patch && latest.minor >= current.minor && latest.major >= current.major {
-            return true
-        }
-    }
-    
-    return false
 }
 
 public func showNotification(title: String, subtitle: String? = nil, userInfo: [AnyHashable: Any] = [:], delegate: UNUserNotificationCenterDelegate? = nil) -> String {
@@ -1968,26 +1882,33 @@ public class HelpHUD: NSPanel {
     }
     
     public func show() {
-        if self.contentView as? WKWebView == nil {
-            let webView = WKWebView()
-            webView.underPageBackgroundColor = .clear
-            let style = """
-            :root { color-scheme: light dark; }
-            body {
-                margin: 10px;
-                font-family: -apple-system, 'Helvetica Neue', sans-serif;
-                color: #000000;
+        if self.contentView as? NSScrollView == nil {
+            let scrollView = NSTextView.scrollableTextView()
+            scrollView.drawsBackground = false
+            if let textView = scrollView.documentView as? NSTextView {
+                textView.isEditable = false
+                textView.isSelectable = true
+                textView.drawsBackground = false
+                textView.textContainerInset = NSSize(width: 10, height: 10)
+                textView.font = NSFont.systemFont(ofSize: 12)
+                textView.textColor = .labelColor
+                textView.string = HelpHUD.plainText(self.text)
             }
-            @media (prefers-color-scheme: dark) {
-                body { color: #ffffff; }
-            }
-            """
-            webView.loadHTMLString("<html><head><style>\(style)</style></head><body>\(self.text)</body></html>", baseURL: nil)
-            self.contentView = webView
+            self.contentView = scrollView
         }
         
         self.makeKeyAndOrderFront(self)
         self.center()
+    }
+    
+    // The help strings carry a few basic HTML tags. They are rendered as plain text, without a web engine.
+    private static func plainText(_ html: String) -> String {
+        var text = html
+        for (tag, replacement) in [("<li>", "• "), ("<h2>", "\n"), ("<h3>", "\n")] {
+            text = text.replacingOccurrences(of: tag, with: replacement)
+        }
+        text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -2281,43 +2202,6 @@ public class DotView: NSView {
     
     public func setColor(_ color: NSColor) {
         self.layer?.backgroundColor = color.cgColor
-    }
-}
-
-public class LinkButton: NSButton {
-    private var url: URL
-    
-    public init(_ url: URL, size: CGFloat = 14) {
-        self.url = url
-        
-        super.init(frame: .zero)
-        self.target = self
-        self.action = #selector(self.openURL)
-        
-        self.image = NSImage(systemSymbolName: "arrow.up.right.square", accessibilityDescription: localizedString("Open in browser"))
-        self.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
-        self.imagePosition = .imageOnly
-        self.isBordered = false
-        self.bezelStyle = .accessoryBar
-        self.contentTintColor = .secondaryLabelColor
-        self.toolTip = url.absoluteString
-        self.translatesAutoresizingMaskIntoConstraints = false
-        
-        self.widthAnchor.constraint(equalToConstant: size).isActive = true
-        self.heightAnchor.constraint(equalToConstant: size).isActive = true
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    @objc private func openURL() {
-        (self.window as? PopupWindow)?.dismissIfUnlocked()
-        NSWorkspace.shared.open(self.url)
-    }
-    
-    public override func resetCursorRects() {
-        self.addCursorRect(self.bounds, cursor: .pointingHand)
     }
 }
 

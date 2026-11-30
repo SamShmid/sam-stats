@@ -1,0 +1,142 @@
+#!/bin/sh
+# Sam-stats updater. Runs outside the app (the app itself never goes online).
+# Reads the latest release of the public GitHub repository SamShmid/sam-stats,
+# and if it is newer than the installed build: downloads its zip from that
+# release, checks the SHA-256 published in the release notes, the Developer ID
+# team and Apple notarization, then quits Sam-stats, swaps the app in place and
+# reopens it.
+#
+# usage: sam-stats-update [--check]     (--check: report only, install nothing)
+#
+# The only hosts it talks to are api.github.com (release info) and github.com
+# (the zip; GitHub redirects the download to its own file host).
+# SAM_STATS_API and SAM_STATS_DOWNLOAD_PREFIX exist only for tests against a
+# local fixture; the LaunchAgent never sets them.
+set -eu
+
+REPO="SamShmid/sam-stats"
+API="${SAM_STATS_API:-https://api.github.com/repos/$REPO/releases/latest}"
+# a release asset must come from this repository's releases, nowhere else
+DOWNLOAD_PREFIX="${SAM_STATS_DOWNLOAD_PREFIX:-https://github.com/$REPO/releases/download/}"
+APP="${SAM_STATS_APP:-/Applications/Sam-stats.app}"
+APPS_DIR="$(dirname "$APP")"
+TEAM="YDVVF4HW49"
+STATE="$HOME/Library/Application Support/Sam-stats Updater"
+LOG="$STATE/update.log"
+mkdir -p "$STATE"
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; echo "$*"; }
+# keep the log short
+[ -f "$LOG" ] && [ "$(wc -l < "$LOG")" -gt 500 ] && tail -n 200 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+plist_build() {  # prints the SamStatsBuild of an app, or 0
+    v="$(/usr/libexec/PlistBuddy -c 'Print :SamStatsBuild' "$1/Contents/Info.plist" 2>/dev/null || true)"
+    case "$v" in ''|*[!0-9]*) echo 0 ;; *) echo "$v" ;; esac
+}
+# https only; redirects https only (file:// only for the local test fixture)
+PROTO="=https"
+[ -n "${SAM_STATS_API:-}" ] && PROTO="=https,file"
+CURL="/usr/bin/curl -fsS --proto $PROTO --proto-redir =https"
+
+installed=0
+[ -d "$APP" ] && installed="$(plist_build "$APP")"
+
+json="$($CURL --max-time 30 -H 'Accept: application/vnd.github+json' "$API")" || { log "no release info from GitHub (offline, or no release published yet); will retry later"; exit 0; }
+vars="$(printf '%s' "$json" | /usr/bin/python3 -I -c '
+import json, re, shlex, sys
+prefix = sys.argv[1]
+r = json.load(sys.stdin)
+tag = r.get("tag_name") or ""
+m = re.fullmatch(r"local-v[0-9][0-9A-Za-z.]*-([0-9]+)", tag, re.ASCII)
+build = int(m.group(1)) if m else 0
+s = re.search(r"SHA-256: ([0-9a-f]{64})", r.get("body") or "", re.ASCII)
+sha = s.group(1) if s else ""
+url = ""
+for a in r.get("assets") or []:
+    n = a.get("name") or ""
+    u = a.get("browser_download_url") or ""
+    if re.fullmatch(r"Sam-stats-[0-9A-Za-z.]+\.zip", n, re.ASCII) and u == prefix + tag + "/" + n:
+        url = u
+        break
+if r.get("draft") or r.get("prerelease"):
+    build = 0
+print("tag=%s build=%d sha=%s url=%s" % (shlex.quote(tag), build, shlex.quote(sha), shlex.quote(url)))
+' "$DOWNLOAD_PREFIX")" || { log "could not read the release info from GitHub; will retry later"; exit 0; }
+eval "$vars"
+
+if [ "$build" -le "$installed" ]; then
+    log "up to date (installed build $installed, latest ${tag:-none})"
+    exit 0
+fi
+log "update available: build $installed -> $tag"
+[ "${1:-}" = "--check" ] && exit 0
+if [ ! -w "$APPS_DIR" ] || { [ -e "$APP" ] && [ ! -w "$APP" ]; }; then
+    log "cannot write to $APPS_DIR as $(id -un); not touching the running app"; exit 1
+fi
+[ -n "$url" ] && [ -n "$sha" ] || { log "release $tag has no Sam-stats zip or checksum; skipping"; exit 1; }
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+$CURL -L --max-time 600 -o "$work/s.zip" "$url" || { log "download of $tag failed; will retry later"; exit 0; }
+got="$(/usr/bin/shasum -a 256 "$work/s.zip" | awk '{print $1}')"
+[ "$got" = "$sha" ] || { log "checksum mismatch for $tag; not installing"; exit 1; }
+# before unpacking: every entry inside Sam-stats.app/, no absolute paths, no ..,
+# links only to relative targets inside the bundle, nothing written through a link
+/usr/bin/python3 -I -c '
+import posixpath, sys, unicodedata, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+links = []
+for i in z.infolist():
+    n = i.filename
+    parts = n.rstrip("/").split("/")
+    if not n.startswith("Sam-stats.app/") and n != "Sam-stats.app/" or n.startswith("/") or ".." in parts:
+        sys.exit(1)
+    if (i.external_attr >> 16) & 0o170000 == 0o120000:
+        t = z.read(i).decode("utf-8", "strict")
+        r = posixpath.normpath(posixpath.join(posixpath.dirname(n), t))
+        if t.startswith("/") or not r.startswith("Sam-stats.app/"):
+            sys.exit(1)
+        links.append(unicodedata.normalize("NFD", n.rstrip("/") + "/").casefold())
+for i in z.infolist():
+    f = unicodedata.normalize("NFD", i.filename).casefold()
+    if any(f.startswith(l) for l in links):
+        sys.exit(1)
+' "$work/s.zip" || { log "zip of $tag has unsafe paths or links; not installing"; exit 1; }
+/usr/bin/ditto -x -k "$work/s.zip" "$work/x"
+new="$work/x/Sam-stats.app"
+[ -d "$new" ] || { log "zip of $tag has no Sam-stats.app; not installing"; exit 1; }
+/usr/bin/codesign --verify --deep --strict "$new" || { log "signature check failed; not installing"; exit 1; }
+/usr/bin/codesign -dv "$new" 2>&1 | grep -q "^TeamIdentifier=$TEAM$" || { log "not signed by team $TEAM; not installing"; exit 1; }
+/usr/bin/codesign --verify --deep --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM\"" "$new" 2>/dev/null \
+    || { log "not a Developer ID signature of team $TEAM; not installing"; exit 1; }
+# must be notarized; with Gatekeeper switched off spctl says "accepted" for anything, so read the source
+/usr/sbin/spctl -a -t exec -vv "$new" 2>&1 | grep -q '^source=Notarized Developer ID$' || { log "not notarized by Apple; not installing"; exit 1; }
+id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$new/Contents/Info.plist" 2>/dev/null || true)"
+[ "$id" = "eu.exelban.Stats" ] || { log "download is not Sam-stats ($id); not installing"; exit 1; }
+[ "$(plist_build "$new")" = "$build" ] || { log "download says build $(plist_build "$new"), release says $build; not installing"; exit 1; }
+# stage next to the target first (same volume), so the swap below is two renames
+STAGE="$APPS_DIR/.Sam-stats.new.app"
+rm -rf "$STAGE"
+/usr/bin/ditto "$new" "$STAGE" || { rm -rf "$STAGE"; log "could not stage the update; not installing"; exit 1; }
+
+running=0
+[ -d "$APP" ] || running=1   # first install: open it afterwards
+if /usr/bin/pgrep -x Stats >/dev/null; then
+    running=1
+    /usr/bin/osascript -e 'tell application id "eu.exelban.Stats" to quit' >/dev/null 2>&1 || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do /usr/bin/pgrep -x Stats >/dev/null || break; sleep 1; done
+    /usr/bin/pkill -x Stats 2>/dev/null || true
+fi
+# swap in place: same path, so Login Items and the fan helper approval stay valid.
+# The old copy stays until the new one is in place.
+OLD="$APPS_DIR/.Sam-stats.old.app"
+rm -rf "$OLD"
+[ -d "$APP" ] && mv "$APP" "$OLD"
+if ! mv "$STAGE" "$APP"; then
+    [ -d "$OLD" ] && mv "$OLD" "$APP"
+    log "install failed; previous version kept"; exit 1
+fi
+rm -rf "$OLD"
+# an older copy under the old name would share the bundle id; remove it
+[ -d "$APPS_DIR/Stats.app" ] && rm -rf "$APPS_DIR/Stats.app"
+log "installed $tag"
+[ "$running" = 1 ] && /usr/bin/open "$APP"
+exit 0

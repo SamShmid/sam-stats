@@ -1,0 +1,55 @@
+#!/bin/sh
+# Creates a release on the same Forgejo instance and uploads the zip, and writes
+# its notes to dist/release-notes.txt for the GitHub copy (ci-github.sh).
+# If a release for this tag already exists (the job is being re-run, for example
+# after adding the GitHub token), it is kept: its zip is downloaded into dist/ in
+# place of the one just built, so Forgejo and GitHub publish the same bytes.
+# Needs RELEASE_TOKEN: the job's own token, or a token limited to this repository.
+# The token goes to curl on stdin (-K -), never on its command line.
+set -eu
+
+SERVER="${1:?server url}"
+REPO="${2:?owner/repo}"
+TAG="${3:?tag}"
+: "${RELEASE_TOKEN:?RELEASE_TOKEN is required to publish}"
+
+API="$SERVER/api/v1/repos/$REPO"
+FJ() {
+    printf 'header = "Authorization: token %s"\n' "$RELEASE_TOKEN" | curl -fsS -K - "$@"
+}
+
+ZIP="$(ls dist/Sam-stats-*.zip)"
+[ "$(printf '%s\n' "$ZIP" | wc -l | tr -d ' ')" = 1 ] || { echo "error: expected exactly one zip in dist/"; exit 1; }
+
+# re-run: reuse the existing release and its zip
+if EXISTING="$(FJ "$API/releases/tags/$TAG" 2>/dev/null)"; then
+    printf '%s' "$EXISTING" > dist/existing-release.json
+    URL="$(/usr/bin/python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); a=[x for x in r["assets"] if x["name"] == sys.argv[2]]; print(a[0]["browser_download_url"] if a else "")' dist/existing-release.json "$(basename "$ZIP")")"
+    WANT="$(/usr/bin/python3 -c 'import json,re,sys; m=re.search(r"SHA-256: ([0-9a-f]{64})", json.load(open(sys.argv[1])).get("body") or ""); print(m.group(1) if m else "")' dist/existing-release.json)"
+    [ -n "$URL" ] && [ -n "$WANT" ] || { echo "error: release $TAG exists on Forgejo without its zip or checksum; fix it by hand"; exit 1; }
+    FJ -L -o "$ZIP.download" "$URL"
+    [ "$(shasum -a 256 "$ZIP.download" | awk '{print $1}')" = "$WANT" ] || { echo "error: the zip on Forgejo does not match its published SHA-256"; exit 1; }
+    mv "$ZIP.download" "$ZIP"
+    /usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["body"])' dist/existing-release.json > dist/release-notes.txt
+    rm -f dist/existing-release.json
+    echo "release $TAG already on Forgejo; reusing its zip ($WANT)"
+    exit 0
+fi
+
+SUM="$(shasum -a 256 "$ZIP" | awk '{print $1}')"
+if /usr/bin/codesign -dv build/Build/Products/Release/Sam-stats.app 2>&1 | grep -q "Signature=adhoc"; then
+    KIND="Ad-hoc signed. Not Apple Developer ID signed, not notarized. macOS will block the first launch until you allow it in System Settings, Privacy and Security."
+elif [ -f dist/.notarized ]; then
+    KIND="Developer ID signed and notarized by Apple."
+else
+    KIND="Developer ID signed (Samuel Shmidman, YDVVF4HW49). Not notarized yet: on first open macOS asks you to confirm in System Settings, Privacy and Security."
+fi
+BODY="$(printf 'Sam-stats: local-only build of Stats. The app itself never checks for updates and makes no outbound connections; updates come from the separate updater (updater/).\n\n%s\n\nSHA-256: %s' "$KIND" "$SUM")"
+# the GitHub copy of the release (ci-github.sh) uses the same notes
+printf '%s\n' "$BODY" > dist/release-notes.txt
+JSON="$(/usr/bin/python3 -c 'import json,sys; print(json.dumps({"tag_name": sys.argv[1], "name": sys.argv[1], "body": sys.argv[2], "prerelease": True}))' "$TAG" "$BODY")"
+
+ID="$(FJ -X POST "$API/releases" -H "Content-Type: application/json" --data "$JSON" \
+    | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+FJ -X POST "$API/releases/$ID/assets?name=$(basename "$ZIP")" -F "attachment=@$ZIP" >/dev/null
+echo "released $TAG ($SUM)"

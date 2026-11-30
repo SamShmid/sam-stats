@@ -1,0 +1,21 @@
+# Runs on every push to local-only: static audit, sensor tests, unsigned build.
+# Only on pushes (never on pull requests), so code from forks never runs on the
+# Mac runner. The runner is registered to this repository only.
+name: build
+
+on:
+  push:
+    branches: [local-only]
+
+jobs:
+  macos:
+    runs-on: macos
+    steps:
+      - name: checkout (plain git, no marketplace action)
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git -c "http.extraheader=Authorization: token ${{ github.token }}" fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: audit, tests, build
+        run: make audit test-smc build

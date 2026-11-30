@@ -19,10 +19,7 @@ public class Portal: PortalWrapper {
     private var uploadField: NSTextField? = nil
     private var downloadField: NSTextField? = nil
     
-    private var publicIPField: NSTextField? = nil
     private var localIPField: NSTextField? = nil
-    
-    private var publicIPView: NSView? = nil
     
     private var base: DataSizeBase {
         DataSizeBase(rawValue: Store.shared.string(key: "\(self.name)_base", defaultValue: "byte")) ?? .byte
@@ -41,12 +38,6 @@ public class Portal: PortalWrapper {
     }
     private var chartFixedScaleSize: SizeUnit {
         SizeUnit.fromString(Store.shared.string(key: "\(self.name)_chartFixedScaleSize", defaultValue: SizeUnit.MB.key))
-    }
-    private var publicIPState: Bool {
-        Store.shared.bool(key: "\(self.name)_publicIP", defaultValue: true)
-    }
-    private var emojiCCState: Bool {
-        Store.shared.bool(key: "\(self.name)_emojiCC", defaultValue: true)
     }
     
     private var downloadColor: NSColor {
@@ -139,11 +130,6 @@ public class Portal: PortalWrapper {
         
         self.localIPField = portalRow(view, title: "\(localizedString("Local IP")):", value: localizedString("Unknown"), isSelectable: true).1
         
-        let publicIP = portalRow(view, title: "\(localizedString("Public IP")):", value: localizedString("Unknown"), isSelectable: true)
-        self.publicIPField = publicIP.1
-        self.publicIPView = publicIP.2
-        self.publicIPView?.isHidden = !self.publicIPState
-        
         return view
     }
     
@@ -162,35 +148,6 @@ public class Portal: PortalWrapper {
                 chart.setSpeedUnit(self.speedUnit)
                 chart.setScale(self.chartScale, Double(self.chartFixedScaleSize.toBytes(self.chartFixedScale)))
                 chart.setColors(in: self.downloadColor, out: self.uploadColor)
-            }
-            
-            if self.publicIPState, let view = self.publicIPView, view.isHidden {
-                self.publicIPView?.isHidden = false
-            } else if !self.publicIPState, let view = self.publicIPView, !view.isHidden {
-                self.publicIPView?.isHidden = true
-            }
-            
-            if let view = self.publicIPField, view.stringValue != value.raddr.v4 {
-                if let addr = value.raddr.v4 {
-                    var ip = addr
-                    if let cc = value.raddr.countryCode, !cc.isEmpty {
-                        if self.emojiCCState, let flag = countryFlag(cc) {
-                            ip += " \(flag)"
-                        } else {
-                            ip += " (\(cc))"
-                        }
-                        view.toolTip = cc
-                    }
-                    view.stringValue = ip
-                } else {
-                    view.stringValue = localizedString("Unknown")
-                }
-                
-                if let addr = value.raddr.v6 {
-                    view.toolTip = "v6: \(addr)"
-                } else {
-                    view.toolTip = "v6: \(localizedString("Unknown"))"
-                }
             }
             
             var privateIP = localizedString("Unknown")

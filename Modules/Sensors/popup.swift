@@ -1048,7 +1048,8 @@ internal class FanView: NSStackView {
                 DispatchQueue.main.async {
                     self?.helperButton?.title = localizedString("Install fan helper")
                     self?.helperButton?.action = #selector(FanView.installHelper)
-                    self?.setupControls(true)
+                    // tell every fan view, not only the one whose button was clicked
+                    NotificationCenter.default.post(name: .fanHelperState, object: nil, userInfo: ["state": true])
                 }
             } else if elapsed >= 60 {
                 timer.invalidate()

@@ -1,0 +1,79 @@
+# Trigger: pushing a tag named local-v<version> (only people with write access
+# can push tags; forks and pull requests never reach this workflow).
+# Runs on Sam's Mac runner (label "macos", registered to this repo only) inside
+# his logged-in session, so codesign uses the Developer ID identity already in
+# his login keychain. No certificate is exported or stored as a secret.
+# Result: a Forgejo release with Sam-stats-<version>.zip and its SHA-256, and
+# the same release (tag, notes, zip, SHA256SUMS) plus the cleaned source on the
+# public GitHub copy SamShmid/sam-stats, which is where the updater looks.
+# The GitHub step needs the secret GH_RELEASE_TOKEN (docs/RELEASE_AUTOMATION.md).
+name: release
+
+on:
+  push:
+    tags: ['local-v*']
+
+jobs:
+  release:
+    runs-on: macos
+    env:
+      SIGN_IDENTITY: "Developer ID Application: Samuel Shmidman (YDVVF4HW49)"
+      TEAM_ID: YDVVF4HW49
+      # notarytool keychain profile in Sam's login keychain
+      NOTARY_PROFILE: stats-notary
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+    steps:
+      - name: checkout (plain git, no marketplace action)
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git -c "http.extraheader=Authorization: token ${{ github.token }}" fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+
+      - name: audit, tests, build
+        run: |
+          rm -rf dist
+          make audit test-smc build
+
+      - name: check the public GitHub copy of the source is clean (before anything is published)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh .forgejo/scripts/ci-github.sh "$TAG" --check
+
+      - name: stamp build number (from tag local-v<version>-<build>) for the updater
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          B="$(printf '%s' "$TAG" | sed -n 's/^local-v[0-9][0-9A-Za-z.]*-\([0-9][0-9]*\)$/\1/p')"
+          [ -n "$B" ] || { echo "error: tag $TAG is not local-v<version>-<build> (the updater would ignore it)"; exit 1; }
+          make stamp SAMSTATS_BUILD="$B"
+
+      - name: sign with Developer ID
+        run: make sign-devid
+
+      - name: verify bundle
+        run: make verify
+
+      - name: package
+        run: make package
+
+      - name: check the zip that will be published is clean
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh .forgejo/scripts/ci-github.sh "$TAG" --check-zip
+
+      - name: notarize with Apple and staple
+        run: sh .forgejo/scripts/ci-notarize.sh
+
+      - name: publish release on this Forgejo
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: sh .forgejo/scripts/ci-publish.sh "$SERVER_URL" "$REPO" "$TAG"
+
+      - name: publish the same release and its cleaned source on GitHub
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_RELEASE_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+        run: sh .forgejo/scripts/ci-github.sh "$TAG"

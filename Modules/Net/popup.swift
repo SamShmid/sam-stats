@@ -15,7 +15,6 @@ import Kit
 // swiftlint:disable:next type_body_length
 internal class Popup: PopupWrapper {
     private let bandwidthHistory = NetworkChartData(capacity: 180)
-    private let connectivityHistory = GridChartData(capacity: 90)
     private var uploadRow: BandwidthRow? = nil
     private var uploadValue: Int64 = 0
     
@@ -25,9 +24,9 @@ internal class Popup: PopupWrapper {
     private var downloadColorView: NSView? = nil
     private var uploadColorView: NSView? = nil
     
-    private var internetStatusField: NSTextField? = nil
-    private var latencyField: NSTextField? = nil
-    private var jitterField: NSTextField? = nil
+    private var linkStatusField: NSTextField? = nil
+    private var linkInterfaceField: NSTextField? = nil
+    private var linkLocalIPField: NSTextField? = nil
     
     private var totalUploadLabel: LabelField? = nil
     private var totalUploadField: ValueField? = nil
@@ -53,12 +52,6 @@ internal class Popup: PopupWrapper {
     
     private var addressView: NSStackView? = nil
     private var localIPField: ValueField? = nil
-    private var publicIPv4Field: ValueField? = nil
-    private var publicIPv6Field: ValueField? = nil
-    private var publicIPv4View: NSView? = nil
-    private var publicIPv6View: NSView? = nil
-    private var publicIPState: Bool = true
-    private var emojiCCState: Bool = true
     
     private var processesView: NSView? = nil
     private var processes: ProcessesView? = nil
@@ -70,15 +63,10 @@ internal class Popup: PopupWrapper {
     private var chartFixedScale: Int = 12
     private var chartFixedScaleSize: SizeUnit = .MB
     private var chartPrefSection: PreferencesSection? = nil
-    private var connectivityChart: GridChartView? = nil
     
     private let processesCache = PopupCache<[Network_Process]>()
     
     private let usageCache = PopupCache<Network_Usage>()
-    private let connectivityCache = PopupCache<Network_Connectivity?>()
-    
-    private var latency: [Double] = []
-    private var jitter: [Double] = []
     
     public var locationPermissionAction: (() -> Void)?
     private var locationPermissionButton: NSButton?
@@ -127,9 +115,7 @@ internal class Popup: PopupWrapper {
         self.chartScale = Scale.fromString(Store.shared.string(key: "\(self.title)_chartScale", defaultValue: self.chartScale.key))
         self.chartFixedScale = Store.shared.int(key: "\(self.title)_chartFixedScale", defaultValue: self.chartFixedScale)
         self.chartFixedScaleSize = SizeUnit.fromString(Store.shared.string(key: "\(self.title)_chartFixedScaleSize", defaultValue: self.chartFixedScaleSize.key))
-        self.publicIPState = Store.shared.bool(key: "\(self.title)_publicIP", defaultValue: self.publicIPState)
         self.interfaceDetailsState = Store.shared.bool(key: "\(self.title)_interfaceDetails", defaultValue: self.interfaceDetailsState)
-        self.emojiCCState = Store.shared.bool(key: "\(self.title)_emojiCC", defaultValue: self.emojiCCState)
     }
     
     required init?(coder: NSCoder) {
@@ -139,15 +125,10 @@ internal class Popup: PopupWrapper {
     public override func loadContent() {
         self.addSection(self.initDashboard())
         self.addArrangedSubview(self.initChart())
-        self.addArrangedSubview(self.initConnectivityChart())
         self.addArrangedSubview(self.initDetails())
         self.addArrangedSubview(self.initInterface())
         self.addArrangedSubview(self.initAddress())
         self.addArrangedSubview(self.initProcesses())
-        
-        if !self.publicIPState {
-            self.addressView?.removeFromSuperview()
-        }
         
         self.resizeToFitContent()
     }
@@ -161,9 +142,9 @@ internal class Popup: PopupWrapper {
         self.totalUploadField = nil
         self.totalDownloadLabel = nil
         self.totalDownloadField = nil
-        self.internetStatusField = nil
-        self.latencyField = nil
-        self.jitterField = nil
+        self.linkStatusField = nil
+        self.linkInterfaceField = nil
+        self.linkLocalIPField = nil
         self.interfaceView = nil
         self.interfaceField = nil
         self.interfaceStatusField = nil
@@ -180,21 +161,15 @@ internal class Popup: PopupWrapper {
         self.dnsServersField = nil
         self.addressView = nil
         self.localIPField = nil
-        self.publicIPv4Field = nil
-        self.publicIPv6Field = nil
-        self.publicIPv4View = nil
-        self.publicIPv6View = nil
         self.processesView = nil
         self.processes = nil
         self.chart = nil
-        self.connectivityChart = nil
         self.locationPermissionButton = nil
     }
     
     public override func appear() {
         self.replay(self.processesCache, render: self.renderProcesses)
         self.replay(self.usageCache, render: self.renderUsage)
-        self.replay(self.connectivityCache, render: self.renderConnectivity)
     }
     
     public override func disappear() {
@@ -239,28 +214,29 @@ internal class Popup: PopupWrapper {
         details.alignment = .leading
         details.spacing = Constants.Popup.spacing*2
         
+        // Sam-stats: local link state only (no internet probe, no latency or jitter)
         let status = PopupDashboardDetailsRow(
-            icon: "globe",
-            title: localizedString("Internet connection"),
+            icon: "network",
+            title: localizedString("Status"),
             dafaultValue: "n/a"
         )
-        self.internetStatusField = status.valueView
-        let latency = PopupDashboardDetailsRow(
-            icon: "timer",
-            title: localizedString("Latency"),
+        self.linkStatusField = status.valueView
+        let interface = PopupDashboardDetailsRow(
+            icon: "cable.connector",
+            title: localizedString("Interface"),
             dafaultValue: "n/a"
         )
-        self.latencyField = latency.valueView
-        let jitter = PopupDashboardDetailsRow(
-            icon: "waveform.path.ecg",
-            title: localizedString("Jitter"),
+        self.linkInterfaceField = interface.valueView
+        let localIP = PopupDashboardDetailsRow(
+            icon: "house",
+            title: localizedString("Local IP"),
             dafaultValue: "n/a"
         )
-        self.jitterField = jitter.valueView
+        self.linkLocalIPField = localIP.valueView
         
         details.addArrangedSubview(status)
-        details.addArrangedSubview(latency)
-        details.addArrangedSubview(jitter)
+        details.addArrangedSubview(interface)
+        details.addArrangedSubview(localIP)
         
         view.addArrangedSubview(speed)
         view.addArrangedSubview(details)
@@ -284,20 +260,6 @@ internal class Popup: PopupWrapper {
         chart.setBase(self.base)
         chart.setSpeedUnit(self.speedUnit)
         self.chart = chart
-        
-        view.addSubview(separator)
-        view.addSubview(chart)
-        
-        return view
-    }
-    
-    private func initConnectivityChart() -> NSView {
-        let view: NSView = NSView(frame: NSRect(x: 0, y: 0, width: self.frame.width, height: 30 + Constants.Popup.separatorHeight))
-        view.heightAnchor.constraint(equalToConstant: view.bounds.height).isActive = true
-        let separator = separatorView(localizedString("Connectivity history"), origin: NSPoint(x: 0, y: 30), width: self.frame.width)
-        
-        let chart = GridChartView(frame: NSRect(x: 0, y: 1, width: view.frame.width, height: separator.frame.origin.y - 2), grid: (30, 3), history: self.connectivityHistory)
-        self.connectivityChart = chart
         
         view.addSubview(separator)
         view.addSubview(chart)
@@ -388,34 +350,10 @@ internal class Popup: PopupWrapper {
         view.orientation = .vertical
         view.spacing = 0
         
-        view.addArrangedSubview(SeparatorView(
-            label: localizedString("Address"),
-            button: PopupButton(toolTip: localizedString("Refresh"), icon: "arrow.clockwise") { [weak self] in
-                self?.refreshPublicIP()
-            }
-        ))
+        view.addArrangedSubview(SeparatorView(label: localizedString("Address")))
         
         self.localIPField = popupRow(view, title: "\(localizedString("Local IP")):", value: localizedString("Unknown")).1
-        
-        let ipV4 = popupRow(view, title: "\(localizedString("Public IP")):", value: localizedString("Unknown"))
-        let ipV6 = popupRow(view, title: "\(localizedString("Public IP")):", value: localizedString("Unknown"))
-        
-        self.publicIPv4Field = ipV4.1
-        self.publicIPv6Field = ipV6.1
-        self.publicIPv4View = ipV4.2
-        self.publicIPv6View = ipV6.2
-        
         self.localIPField?.isSelectable = true
-        self.publicIPv4Field?.isSelectable = true
-        self.publicIPv6Field?.isSelectable = true
-        
-        if let valueView = self.publicIPv6Field {
-            valueView.font = NSFont.systemFont(ofSize: 7, weight: .semibold)
-            valueView.setFrameOrigin(NSPoint(x: valueView.frame.origin.x, y: -1))
-        }
-        
-        ipV4.2.removeFromSuperview()
-        ipV6.2.removeFromSuperview()
         
         self.addressView = view
         return view
@@ -586,56 +524,9 @@ internal class Popup: PopupWrapper {
         if self.localIPField?.stringValue != privateIP {
             self.localIPField?.stringValue = privateIP
         }
-        
-        if let view = self.publicIPv4View {
-            if let addr = value.raddr.v4 {
-                if view.superview == nil {
-                    self.addressView?.addArrangedSubview(view)
-                    resized = true
-                }
-                var ip = addr
-                if let cc = value.raddr.countryCode, !cc.isEmpty {
-                    if self.emojiCCState, let flag = countryFlag(cc) {
-                        ip += " \(flag)"
-                    } else {
-                        ip += " (\(cc))"
-                    }
-                    self.publicIPv4Field?.toolTip = cc
-                }
-                if self.publicIPv4Field?.stringValue != ip {
-                    self.publicIPv4Field?.stringValue = ip
-                }
-            } else if view.superview != nil {
-                view.removeFromSuperview()
-                resized = true
-                self.publicIPv4Field?.stringValue = localizedString("Unknown")
-            }
-        }
-        
-        if let view = self.publicIPv6View {
-            if let addr = value.raddr.v6 {
-                if view.superview == nil {
-                    self.addressView?.addArrangedSubview(view)
-                    resized = true
-                }
-                var ip = addr
-                if let cc = value.raddr.countryCode {
-                    if self.emojiCCState, let flag = countryFlag(cc) {
-                        ip += " \(flag)"
-                    } else {
-                        ip += " (\(cc))"
-                    }
-                    self.publicIPv6Field?.toolTip = cc
-                }
-                if self.publicIPv6Field?.stringValue != ip {
-                    self.publicIPv6Field?.stringValue = ip
-                }
-            } else if view.superview != nil {
-                view.removeFromSuperview()
-                resized = true
-                self.publicIPv6Field?.stringValue = localizedString("Unknown")
-            }
-        }
+        self.linkLocalIPField?.stringValue = privateIP
+        self.linkStatusField?.stringValue = value.status ? localizedString("Online") : localizedString("Offline")
+        self.linkInterfaceField?.stringValue = value.interface?.BSDName ?? localizedString("Unknown")
         
         if self.interfaceDetailsState {
             if !value.dns.isEmpty {
@@ -669,51 +560,6 @@ internal class Popup: PopupWrapper {
         self.chart?.display()
     }
     
-    public func connectivityCallback(_ value: Network_Connectivity?) {
-        let date = Date()
-        if self.latency.count >= 90 {
-            self.latency.remove(at: 0)
-        }
-        self.latency.append(value?.latency ?? 0)
-        
-        if self.jitter.count >= 90 {
-            self.jitter.remove(at: 0)
-        }
-        self.jitter.append(value?.jitter ?? 0)
-        
-        self.apply(value, to: self.connectivityCache, render: self.renderConnectivity)
-        
-        DispatchQueue.main.async {
-            if let value {
-                let sample = (status: value.status, date: date)
-                self.connectivityHistory.append(sample.status, at: sample.date)
-                self.connectivityChart?.historyUpdated()
-            }
-        }
-    }
-    
-    private func renderConnectivity(_ value: Network_Connectivity?) {
-        var status = localizedString("Unknown")
-        var latency = localizedString("Unknown")
-        var jitter = localizedString("Unknown")
-        
-        if let v = value {
-            if v.status && !self.latency.isEmpty {
-                latency = "\((self.latency.reduce(0, +) / Double(self.latency.count)).rounded(toPlaces: 2)) ms"
-            }
-            if v.status && !self.jitter.isEmpty {
-                jitter = "\((self.jitter.reduce(0, +) / Double(self.jitter.count)).rounded(toPlaces: 2)) ms"
-            }
-            status = v.status ? localizedString("Online") : localizedString("Offline")
-        }
-        
-        self.internetStatusField?.stringValue = status
-        self.latencyField?.stringValue = latency
-        self.jitterField?.stringValue = jitter
-        
-        self.connectivityChart?.display()
-    }
-    
     public func processCallback(_ list: [Network_Process]) {
         self.apply(list, to: self.processesCache, render: self.renderProcesses)
     }
@@ -727,10 +573,6 @@ internal class Popup: PopupWrapper {
             let download = Units(bytes: Int64(process.download)).getReadableSpeed(base: self.base, unit: self.speedUnit)
             self.processes?.set(i, process, [download, upload])
         }
-    }
-    
-    public func resetConnectivityView() {
-        self.internetStatusField?.stringValue = "n/a"
     }
     
     // MARK: - Settings
@@ -785,17 +627,6 @@ internal class Popup: PopupWrapper {
         view.addArrangedSubview(self.chartPrefSection!)
         self.chartPrefSection?.setRowVisibility(2, newState: self.chartScale == .fixed)
         
-        view.addArrangedSubview(PreferencesSection([
-            PreferencesRow(localizedString("Public IP"), component: self.switchView(
-                action: #selector(self.togglePublicIP),
-                state: self.publicIPState
-            )),
-            PreferencesRow(localizedString("Show country code instead of emoji"), component: self.switchView(
-                action: #selector(self.toggleEmojiCC),
-                state: !self.emojiCCState
-            ))
-        ]))
-        
         return view
     }
     
@@ -843,19 +674,6 @@ internal class Popup: PopupWrapper {
         Store.shared.set(key: "\(self.title)_chartScale", value: key)
         self.display()
     }
-    @objc private func togglePublicIP(_ sender: NSControl) {
-        self.publicIPState = controlState(sender)
-        Store.shared.set(key: "\(self.title)_publicIP", value: self.publicIPState)
-        
-        DispatchQueue.main.async(execute: {
-            if !self.publicIPState {
-                self.addressView?.removeFromSuperview()
-            } else if let view = self.addressView {
-                self.insertArrangedSubview(view, at: 4)
-            }
-            self.resizeToFitContent()
-        })
-    }
     @objc private func toggleFixedScale(_ newValue: Int) {
         self.chart?.setScale(self.chartScale, Double(self.chartFixedScaleSize.toBytes(newValue)))
         Store.shared.set(key: "\(self.title)_chartFixedScale", value: newValue)
@@ -892,11 +710,6 @@ internal class Popup: PopupWrapper {
         
         self.resizeToFitContent()
     }
-    @objc private func toggleEmojiCC(_ sender: NSControl) {
-        self.emojiCCState = !controlState(sender)
-        Store.shared.set(key: "\(self.title)_emojiCC", value: self.emojiCCState)
-    }
-    
     // MARK: - helpers
     
     private func setUploadDownloadFields() {
@@ -905,13 +718,6 @@ internal class Popup: PopupWrapper {
         
         self.uploadRow?.setSpeed(upload.0, unit: upload.1)
         self.downloadRow?.setSpeed(download.0, unit: download.1)
-    }
-    
-    @objc private func refreshPublicIP() {
-        NotificationCenter.default.post(name: .refreshPublicIP, object: nil, userInfo: nil)
-        self.localIPField?.stringValue = localizedString("Updating...")
-        self.publicIPv4Field?.stringValue = localizedString("Updating...")
-        self.publicIPv6Field?.stringValue = localizedString("Updating...")
     }
     
     @objc private func resetTotalNetworkUsage() {

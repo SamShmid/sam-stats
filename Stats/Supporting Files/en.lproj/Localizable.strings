@@ -104,15 +104,15 @@
 "Enable" = "Enable";
 
 // Setup
-"Stats Setup" = "Stats Setup";
+"Stats Setup" = "Sam-stats Setup";
 "Previous" = "Previous";
 "Previous page" = "Previous page";
 "Next" = "Next";
 "Next page" = "Next page";
 "Finish" = "Finish";
 "Finish setup" = "Finish setup";
-"Welcome to Stats" = "Welcome to Stats";
-"welcome_message" = "Thanks for using Stats, a free open source macOS system monitor for your menu bar.";
+"Welcome to Stats" = "Welcome to Sam-stats";
+"welcome_message" = "Sam-stats is a private system monitor for your menu bar. It never connects to the internet. Based on Stats by Serhiy Mytrovtsiy (MIT license).";
 "Select preset" = "Select preset";
 "select_preset_message" = "Choose a starting set of modules. You can customize everything later in the Settings.";
 "Default" = "Default";
@@ -128,7 +128,7 @@
 "Check for a new version every month (once a month)" = "Check for a new version every month (once a month)";
 "Never check for updates (not recommended)" = "Never check for updates (not recommended)";
 "The configuration is completed" = "The configuration is completed";
-"finish_setup_message" = "Everything is set up! \n The Stats is an open source tool, it's free and always will be. \n If you enjoy it you can support a project, it's always appreciated!";
+"finish_setup_message" = "Everything is set up! \n Sam-stats keeps everything on this Mac. \n Built on the open source Stats app.";
 
 // Alerts
 "New version available" = "New version available";
@@ -408,10 +408,10 @@
 "Uninstall fan helper" = "Uninstall fan helper";
 "Approve in System Settings ▸ Login Items" = "Approve in System Settings ▸ Login Items";
 "Fan helper needs your approval" = "Fan helper needs your approval";
-"To control the fans, enable Stats in System Settings ▸ Login Items." = "To control the fans, enable Stats in System Settings ▸ Login Items.";
+"To control the fans, enable Stats in System Settings ▸ Login Items." = "To control the fans, enable Sam-stats in System Settings ▸ Login Items.";
 "Open Login Items" = "Open Login Items";
 "Could not enable the fan helper" = "Could not enable the fan helper";
-"Open System Settings ▸ Login Items, make sure Stats is allowed in the background, then try again." = "Open System Settings ▸ Login Items, make sure Stats is allowed in the background, then try again.";
+"Open System Settings ▸ Login Items, make sure Stats is allowed in the background, then try again." = "Open System Settings ▸ Login Items, make sure Sam-stats is allowed in the background, then try again.";
 "Fan value" = "Fan value";
 "Turn off fan" = "Turn off fan";
 "You are going to turn off the fan. This is not recommended action that can damage your mac, are you sure you want to do that?" = "You are going to turn off the fan. This is not recommended action that can damage your mac, are you sure you want to do that?";

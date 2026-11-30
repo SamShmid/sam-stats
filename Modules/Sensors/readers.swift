@@ -62,16 +62,9 @@ internal class SensorsReader: Reader<Sensors_List> {
         AppleSiliconSensorsReset()
     }
     
+    // Sam-stats: upstream also hands the sensor names to the System Stats cloud client here; that client is removed.
     private func updateSensorList(_ transform: ([Sensor_p]) -> [Sensor_p]) {
-        self.list.update { current in
-            let sensors = transform(current)
-            var names: [String: String] = [:]
-            for sensor in sensors where sensor.group != .unknown && names[sensor.key] == nil {
-                names[sensor.key] = sensor.name
-            }
-            SystemStats.shared.setSensorNames(names)
-            return sensors
-        }
+        self.list.update { current in transform(current) }
     }
     
     private func sensors() -> [Sensor_p] {

@@ -87,6 +87,7 @@ class Helper: NSObject, NSXPCListenerDelegate, HelperProtocol {
                 return false
             }
             let isValid = try CodesignCheck.codeSigningMatches(auditToken: token)
+                && CodesignCheck.clientMatchesRequirement(auditToken: token)
             if !isValid {
                 NSLog("invalid connection, dropping")
                 return false
@@ -96,6 +97,10 @@ class Helper: NSObject, NSXPCListenerDelegate, HelperProtocol {
             return false
         }
         
+        if #available(macOS 13, *) {
+            // also enforced by the XPC runtime for every message, not only at connect time
+            newConnection.setCodeSigningRequirement(CodesignCheck.clientRequirement)
+        }
         newConnection.exportedInterface = NSXPCInterface(with: HelperProtocol.self)
         newConnection.exportedObject = self
         newConnection.invalidationHandler = { [weak self, weak newConnection] in
@@ -162,7 +167,28 @@ extension Helper {
             self.smc = nil
             return
         }
-        self.smc = path
+        // Copy into a root-only directory and validate the copy. Only the copy is ever
+        // executed, so swapping the app's file after this check has no effect.
+        let dir = URL(fileURLWithPath: "/private/var/run/eu.exelban.Stats.SMC.Helper", isDirectory: true)
+        let copy = dir.appendingPathComponent("smc")
+        do {
+            try? fm.removeItem(at: dir)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700, .ownerAccountID: 0])
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            guard fm.createFile(atPath: copy.path, contents: data, attributes: [.posixPermissions: 0o700, .ownerAccountID: 0]) else {
+                throw CodesignCheckError.message("could not write smc copy")
+            }
+        } catch {
+            NSLog("rejected smc path (copy failed): \(error)")
+            self.smc = nil
+            return
+        }
+        guard CodesignCheck.matchesSelf(path: copy.path) else {
+            NSLog("rejected smc copy (signature mismatch)")
+            self.smc = nil
+            return
+        }
+        self.smc = copy.path
     }
     
     func setFanMode(id: Int, mode: Int, completion: (String?) -> Void) {
@@ -274,6 +300,26 @@ struct CodesignCheck {
             return token
         }
         return nil
+    }
+    
+    // Only the Stats app itself, signed by this fork's Developer ID team, may connect.
+    static let clientRequirement = "anchor apple generic and identifier \"eu.exelban.Stats\" and certificate leaf[subject.OU] = \"YDVVF4HW49\""
+    
+    // Validates the running client process (not just its file on disk) against clientRequirement.
+    public static func clientMatchesRequirement(auditToken token: audit_token_t) -> Bool {
+        var tokenCopy = token
+        let tokenData = Data(bytes: &tokenCopy, count: MemoryLayout<audit_token_t>.size)
+        let attributes = [kSecGuestAttributeAudit: tokenData] as CFDictionary
+        var code: SecCode?
+        guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess, let client = code else {
+            return false
+        }
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(self.clientRequirement as CFString, [], &requirement) == errSecSuccess,
+              let req = requirement else {
+            return false
+        }
+        return SecCodeCheckValidity(client, [], req) == errSecSuccess
     }
     
     public static func codeSigningMatches(auditToken token: audit_token_t) throws -> Bool {

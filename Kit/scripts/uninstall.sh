@@ -36,7 +36,7 @@ sudo launchctl unload "/Library/LaunchDaemons/$HELPER_LABEL.plist" 2>/dev/null |
 sudo rm -f "/Library/LaunchDaemons/$HELPER_LABEL.plist"
 sudo rm -f "/Library/PrivilegedHelperTools/$HELPER_LABEL"
 
-for app in "/Applications/Stats.app" "$HOME/Applications/Stats.app"; do
+for app in "/Applications/Sam-stats.app" "$HOME/Applications/Sam-stats.app" "/Applications/Stats.app" "$HOME/Applications/Stats.app"; do
     if [ -d "$app" ]; then
         echo "Removing $app..."
         sudo rm -rf "$app"
