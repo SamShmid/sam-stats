@@ -87,9 +87,15 @@ class BluetoothTests: XCTestCase {
             return ids
         }
         
+        // popups build their content on demand (upstream 3.1.2); load it as when the popup opens
+        popup.prepareForDisplay()
+        
         for addresses in transitions {
             let list = addresses.map({ self.device(address: $0, name: $0) })
             popup.batteryCallback(list)
+            // the callback stores the value on the main queue; let it run, then replay as on appear
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            popup.appear()
             settings.setList(list)
             notifications.callback(list)
             

@@ -135,8 +135,20 @@ if ! mv "$STAGE" "$APP"; then
     log "install failed; previous version kept"; exit 1
 fi
 rm -rf "$OLD"
-# an older copy under the old name would share the bundle id; remove it
-[ -d "$APPS_DIR/Stats.app" ] && rm -rf "$APPS_DIR/Stats.app"
+# an older Sam build under the old name would share the bundle id. Move it to
+# the Trash only if it is Sam's own (his team or a SamStatsBuild key); a genuine
+# upstream Stats install is left alone.
+OLDNAME="$APPS_DIR/Stats.app"
+if [ -d "$OLDNAME" ]; then
+    if /usr/bin/codesign -dv "$OLDNAME" 2>&1 | grep -q "^TeamIdentifier=$TEAM$" \
+        || /usr/libexec/PlistBuddy -c 'Print :SamStatsBuild' "$OLDNAME/Contents/Info.plist" >/dev/null 2>&1; then
+        mkdir -p "$HOME/.Trash"
+        mv "$OLDNAME" "$HOME/.Trash/Stats (old Sam-stats) $(date '+%Y-%m-%d %H.%M.%S').app" \
+            && log "moved the old Sam build Stats.app to the Trash" || log "could not move the old Stats.app to the Trash; left it"
+    else
+        log "left $OLDNAME alone (not a Sam-stats build)"
+    fi
+fi
 log "installed $tag"
 [ "$running" = 1 ] && /usr/bin/open "$APP"
 exit 0

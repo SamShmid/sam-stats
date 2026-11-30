@@ -51,5 +51,8 @@ The token is read from the environment and passed to `git` (credential helper) a
 
 ## Rules
 
-- Restrict tags `local-v*` to Sam (Forgejo tag protection) so only he can start a release. Forks and pull requests never reach the release workflow or its secrets.
+- Only Sam may release. Other collaborators with write access (agents) can push tags, and a release ends up signed, notarized, on public GitHub and installed by the updater on Sam's Macs. Two gates in code: the release job runs only `if: github.actor == 'sam' && github.actor == github.repository_owner`, and `ci-github.sh` refuses to publish unless `RELEASE_ACTOR` is `sam`.
+- Third gate, a repository setting Sam sets himself: Forgejo, `sam/stats-local-only`, Settings, Tags, protected tag: Tag name or pattern `local-v*`, Allowed to create: user `sam` only (no teams, no other users). Save. Then nobody else can push such a tag at all.
+- Tokens are scoped to the step that needs them: `RELEASE_TOKEN` only on the Forgejo publish step, `GH_RELEASE_TOKEN` only on the GitHub step.
+- Forks and pull requests never reach the release workflow or its secrets.
 - Bringing in upstream changes is a manual, reviewed merge. After the merge the audit must pass again; upstream reintroduces removed code in nearly every release.

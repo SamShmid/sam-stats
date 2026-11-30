@@ -26,7 +26,7 @@ def fail(rule, where, detail=""):
 
 def files():
     for d, dirs, names in os.walk(ROOT):
-        dirs[:] = [x for x in dirs if x not in (".git", "build", "dd", "dist", "DerivedData", "xcuserdata")]
+        dirs[:] = [x for x in dirs if x not in (".git", "build", "build-test", "dd", "dist", "DerivedData", "xcuserdata")]
         for n in names:
             p = os.path.join(d, n)
             yield os.path.relpath(p, ROOT).replace(os.sep, "/"), p

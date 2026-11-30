@@ -1,0 +1,36 @@
+#!/bin/sh
+# Runs the Xcode Tests target's unit tests (Bluetooth, Disk, Kit, RAM) without
+# `xcodebuild test`. That needs Developer Mode / developer tools access to launch
+# the test host, which the build Mac does not have, so it waits for an admin
+# prompt forever. Instead: build the Debug frameworks (build-for-testing needs no
+# such access), compile the test files into one executable and run it.
+# Tests/SMC.swift is run by Kit/scripts/run-smc-tests.py (make test-smc).
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DD="$ROOT/build-test"
+xcodebuild build-for-testing -project "$ROOT/Stats.xcodeproj" -scheme Stats -destination 'platform=macOS' \
+    -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO -quiet
+D="$DD/Build/Products/Debug"
+PLATFORM="$(xcrun --sdk macosx --show-sdk-platform-path)"
+OUT="$DD/unit-tests"
+mkdir -p "$OUT"
+cat > "$OUT/main.swift" <<'MAIN'
+import XCTest
+let suite = XCTestSuite(name: "Sam-stats unit tests")
+for c in [BluetoothTests.self, DiskTests.self, KitTests.self, RAM.self] as [XCTestCase.Type] {
+    suite.addTest(XCTestSuite(forTestCaseClass: c))
+}
+suite.run()
+let run = suite.testRun!
+print("unit tests: \(run.executionCount) run, \(run.totalFailureCount) failed")
+exit(run.hasSucceeded && run.executionCount > 0 ? 0 : 1)
+MAIN
+xcrun swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" -swift-version 5 \
+    -Xcc -I -Xcc "$ROOT/Kit/lldb" -Xcc -I -Xcc "$ROOT/Kit" \
+    -F "$D" -F "$PLATFORM/Developer/Library/Frameworks" -I "$PLATFORM/Developer/usr/lib" -L "$PLATFORM/Developer/usr/lib" \
+    -framework XCTest -framework Kit -framework Bluetooth -framework Disk -framework RAM \
+    -Xlinker -rpath -Xlinker "$D" -Xlinker -rpath -Xlinker "$PLATFORM/Developer/Library/Frameworks" \
+    -Xlinker -rpath -Xlinker "$PLATFORM/Developer/usr/lib" \
+    "$ROOT/Tests/Bluetooth.swift" "$ROOT/Tests/Disk.swift" "$ROOT/Tests/Kit.swift" "$ROOT/Tests/RAM.swift" "$OUT/main.swift" \
+    -o "$OUT/unit-tests"
+"$OUT/unit-tests"

@@ -12,7 +12,9 @@ downloads that release's zip from github.com.
   `https://github.com/SamShmid/sam-stats/releases/download/`), checks its SHA-256
   against the one in the release notes, the Developer ID team (YDVVF4HW49) and
   Apple notarization, then quits Sam-stats, swaps `/Applications/Sam-stats.app`
-  in place and reopens it. An old `/Applications/Stats.app` is removed.
+  in place and reopens it. An old `/Applications/Stats.app` is moved to the Trash
+  only if it is Sam's own build (team YDVVF4HW49 or a `SamStatsBuild` key); a
+  genuine upstream Stats is left alone.
   `--check` only reports. Drafts and pre-releases are ignored.
 - What gets installed is decided by the checksum, signature, notarization,
   bundle id and build checks, not by the transport.

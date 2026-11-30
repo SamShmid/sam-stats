@@ -15,13 +15,15 @@ on:
 
 jobs:
   release:
+    # only Sam may release: other collaborators with write access (agents) can
+    # push tags, so the job itself checks who pushed (see docs/RELEASE_AUTOMATION.md)
+    if: github.actor == 'sam' && github.actor == github.repository_owner
     runs-on: macos
     env:
       SIGN_IDENTITY: "Developer ID Application: Samuel Shmidman (YDVVF4HW49)"
       TEAM_ID: YDVVF4HW49
       # notarytool keychain profile in Sam's login keychain
       NOTARY_PROFILE: stats-notary
-      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
     steps:
       - name: checkout (plain git, no marketplace action)
         run: |
@@ -70,10 +72,12 @@ jobs:
           SERVER_URL: ${{ github.server_url }}
           REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
         run: sh .forgejo/scripts/ci-publish.sh "$SERVER_URL" "$REPO" "$TAG"
 
       - name: publish the same release and its cleaned source on GitHub
         env:
           TAG: ${{ github.ref_name }}
           GH_RELEASE_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          RELEASE_ACTOR: ${{ github.actor }}
         run: sh .forgejo/scripts/ci-github.sh "$TAG"

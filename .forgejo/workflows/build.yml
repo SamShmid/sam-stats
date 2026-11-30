@@ -19,3 +19,5 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: audit, tests, build
         run: make audit test-smc build
+      - name: unit tests (Tests target, run without a test host)
+        run: make test

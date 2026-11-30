@@ -38,6 +38,11 @@ NAME="SamShmid"
 EMAIL="87190150+SamShmid@users.noreply.github.com"
 PRIVATE=".forgejo/private"
 
+# second gate after the job's own `if`: only a release Sam started goes public
+if [ "$DRY" = 0 ] && [ "${RELEASE_ACTOR:-}" != "sam" ]; then
+    echo "error: this release was started by '${RELEASE_ACTOR:-unknown}', not sam; not publishing to GitHub"
+    exit 1
+fi
 if [ "$DRY" = 0 ] && [ -z "${GH_RELEASE_TOKEN:-}" ]; then
     echo "error: the Forgejo secret GH_RELEASE_TOKEN is not set, so this release was not copied to GitHub."
     echo "       Create it as described in docs/RELEASE_AUTOMATION.md, then re-run this job."

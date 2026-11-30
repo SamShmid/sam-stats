@@ -13,7 +13,7 @@ VERSION = $(shell /usr/libexec/PlistBuddy -c "print :objects:9A141107229E721200D
 SAMSTATS_BUILD ?= 0
 ZIP_PATH = $(DIST_PATH)/Sam-stats-$(VERSION).zip
 
-.PHONY: stamp all release audit test-smc build sign sign-devid verify package clean
+.PHONY: stamp all release audit test-smc test build sign sign-devid verify package clean
 
 all: audit test-smc build sign verify package
 
@@ -24,6 +24,10 @@ audit:
 
 test-smc:
 	python3 Kit/scripts/run-smc-tests.py
+
+# the Xcode Tests target's unit tests, without a test host (see the script)
+test:
+	sh scripts/run-unit-tests.sh
 
 build:
 	xcodebuild -project Stats.xcodeproj -scheme $(APP) -configuration Release \
