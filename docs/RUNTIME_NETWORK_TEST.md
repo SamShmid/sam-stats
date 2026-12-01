@@ -1,6 +1,8 @@
 # Runtime network test
 
-Static checks cannot prove an app sends nothing. This is the procedure for watching a real build. It has two levels.
+Static checks cannot prove what an app sends. This is the procedure for watching a real build. It has two levels.
+
+Expected: one HTTPS connection from the app, to GitHub (api.github.com), about 5 seconds after launch, for the update check; then nothing until the next check 24 hours later, unless "Check for Updates…" is clicked or an update is installed (then a download from github.com, redirected to GitHub's file host). The session is closed after each request. With "Check for updates automatically" off, there must be no connection at all. Test builds must be stamped with a build number at least as high as the latest release (`SamStatsBuild`), so the check finds nothing to offer.
 
 ## Level 1: per-process socket watch (no administrator rights)
 
@@ -13,7 +15,9 @@ log show --last 10m --style compact --predicate 'process == "Stats"' > receipts/
 grep -ciE 'nw_connection|nw_endpoint|nw_resolver|getaddrinfo|dnssd|tcp_|tls|http|CFNetwork|NSURL' receipts/oslog.txt
 ```
 
-Pass: `socket_hits=0`, `alive_at_end=yes`, the grep prints `0`.
+Pass: every `SOCKET` line is one TCP connection to a GitHub address on port 443 (`host <address>` names `github.com`), lasting about a second, at the update check's time in the log (`log show --predicate 'subsystem == "eu.exelban.Stats" AND category == "ReleaseUpdates"'`); `alive_at_end=yes`; the grep's hits all belong to that one CFNetwork task. With automatic checks off: `socket_hits=0` and the grep prints `0`.
+
+Last run (Dec 1, 2026, test build stamped build 9, latest release build 8): one connection to 140.82.114.5:443 (GitHub, reverse name `lb-140-82-114-5-iad.github.com`), one CFNetwork task, log "up to date (installed build 9, latest local-v3.1.2-8)", nothing else.
 
 Limits: sampling once per second can miss a socket that lives for less than a second, and it does not see traffic that a system daemon sends on the app's behalf. The system log search covers part of that gap, because Apple's network stack logs connection setup for the calling process.
 
@@ -50,12 +54,12 @@ open -n /Applications/Sam-stats.app
 tcpdump -r /tmp/stats-capture.pcapng -k NP -n 2>/dev/null | grep -E "proc (Stats|WidgetsExtension|LaunchAtLogin|nettop|top|pmset|uptime|ps|diskutil|system_profiler|sh):" | head -50
 ```
 
-Pass: no lines. Any line is a finding; keep the capture.
+Pass: only the update check's packets to GitHub (port 443) at launch and at "Check for Updates…". Any other line is a finding; keep the capture.
 
-6. Cross-check by destination, in case attribution is missing. These names must not appear in DNS queries during the test window: `mac-stats.com`, `system-stats.com`, `api.github.com`, `pool.ntp.org`. There must be no ICMP echo to `1.1.1.1` and no connection to `google.com` that lines up with the app's activity.
+6. Cross-check by destination, in case attribution is missing. These names must not appear in DNS queries during the test window: `mac-stats.com`, `system-stats.com`, `pool.ntp.org`; `api.github.com` and `github.com` only at the update check's times. There must be no ICMP echo to `1.1.1.1` and no connection to `google.com` that lines up with the app's activity.
 
 ```
-tcpdump -r /tmp/stats-capture.pcapng -n 2>/dev/null | grep -E "mac-stats|system-stats|api\.github|ntp\.org|ICMP echo request" | head
+tcpdump -r /tmp/stats-capture.pcapng -n 2>/dev/null | grep -E "mac-stats|system-stats|ntp\.org|ICMP echo request" | head
 ```
 
 Other processes on the Mac will produce traffic of their own. Only traffic attributed to the app, its extension or its child processes counts.

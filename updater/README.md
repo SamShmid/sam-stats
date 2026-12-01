@@ -1,6 +1,11 @@
-# Sam-stats updater
+# Sam-stats updater (being retired)
 
-Sam-stats itself never goes online. This separate updater does, only to GitHub:
+Sam-stats now checks for updates itself (`Stats/ReleaseUpdates.swift`). The first
+release with that check removes this updater from the Mac on first launch
+(launchctl bootout and disable, files to the Trash). This folder is deleted in the
+release after that. What follows describes the old updater.
+
+Before the in-app check, Sam-stats itself never went online. This separate updater did, only to GitHub:
 it reads the latest release of `SamShmid/sam-stats` from api.github.com and
 downloads that release's zip from github.com.
 

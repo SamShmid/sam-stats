@@ -85,10 +85,30 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             return event
         }
         
+        // Sam-stats: the update check (the app's only network use) and the
+        // one-time removal of the old separate updater
+        ReleaseUpdates.shared.start()
+        self.applicationMenu()
+
         info("Stats started in \((startingPoint.timeIntervalSinceNow * -1).rounded(toPlaces: 4)) seconds")
         self.startTS = Date()
     }
     
+    // The application menu, shown while the Settings window is in front:
+    // "Check for Updates…" where Sparkle-based apps put it.
+    private func applicationMenu() {
+        let appMenu = NSMenu()
+        let check = appMenu.addItem(withTitle: localizedString("Check for Updates…"), action: #selector(ReleaseUpdates.checkForUpdates(_:)), keyEquivalent: "")
+        check.target = ReleaseUpdates.shared
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(withTitle: localizedString("Quit Sam-stats"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        let appItem = NSMenuItem()
+        appItem.submenu = appMenu
+        let main = NSMenu()
+        main.addItem(appItem)
+        NSApp.mainMenu = main
+    }
+
     func applicationWillTerminate(_ aNotification: Notification) {
         modules.forEach{ $0.terminate() }
         DB.shared.flush()

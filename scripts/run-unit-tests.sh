@@ -5,6 +5,11 @@
 # prompt forever. Instead: build the Debug frameworks (build-for-testing needs no
 # such access), compile the test files into one executable and run it.
 # Tests/SMC.swift is run by Kit/scripts/run-smc-tests.py (make test-smc).
+# Tests/ReleaseUpdatesTests.swift tests the in-app update check (Stats/ReleaseUpdates.swift,
+# compiled in here) against local file:// fixtures. Some of its tests need fixtures
+# and are skipped without them:
+#   SAM_STATS_TEST_ADHOC_APP=build/Build/Products/Release/Sam-stats.app   (after make build sign)
+#   SAM_STATS_TEST_RELEASE_ZIP=<a published release zip> SAM_STATS_TEST_RELEASE_BUILD=<its build>
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DD="$ROOT/build-test"
@@ -17,7 +22,7 @@ mkdir -p "$OUT"
 cat > "$OUT/main.swift" <<'MAIN'
 import XCTest
 let suite = XCTestSuite(name: "Sam-stats unit tests")
-for c in [BluetoothTests.self, DiskTests.self, KitTests.self, RAM.self] as [XCTestCase.Type] {
+for c in [BluetoothTests.self, DiskTests.self, KitTests.self, RAM.self, ReleaseUpdatesTests.self] as [XCTestCase.Type] {
     suite.addTest(XCTestSuite(forTestCaseClass: c))
 }
 suite.run()
@@ -31,6 +36,7 @@ xcrun swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" -swift-version 5 \
     -framework XCTest -framework Kit -framework Bluetooth -framework Disk -framework RAM \
     -Xlinker -rpath -Xlinker "$D" -Xlinker -rpath -Xlinker "$PLATFORM/Developer/Library/Frameworks" \
     -Xlinker -rpath -Xlinker "$PLATFORM/Developer/usr/lib" \
-    "$ROOT/Tests/Bluetooth.swift" "$ROOT/Tests/Disk.swift" "$ROOT/Tests/Kit.swift" "$ROOT/Tests/RAM.swift" "$OUT/main.swift" \
+    "$ROOT/Tests/Bluetooth.swift" "$ROOT/Tests/Disk.swift" "$ROOT/Tests/Kit.swift" "$ROOT/Tests/RAM.swift" \
+    "$ROOT/Stats/ReleaseUpdates.swift" "$ROOT/Tests/ReleaseUpdatesTests.swift" "$OUT/main.swift" \
     -o "$OUT/unit-tests"
 "$OUT/unit-tests"

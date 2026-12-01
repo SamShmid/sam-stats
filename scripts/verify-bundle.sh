@@ -48,6 +48,8 @@ while IFS= read -r f; do
     for s in '_socket$' '_connect$' '_sendto$' '_recvfrom$' '_getaddrinfo$' '_gethostbyname' '_CFSocket' '_CFStream' '_CFHost' \
              '_nw_connection' '_nw_listener' 'NSURLSession' 'NSURLConnection' 'NSMutableURLRequest' 'WKWebView' \
              '_DNSService' '_res_query'; do
+        # the update check (Stats/ReleaseUpdates.swift) is the app's only network use: URLSession in the main binary only
+        if [ "$rel" = "Contents/MacOS/Stats" ] && [ "$s" = "NSURLSession" ]; then continue; fi
         if echo "$syms" | grep -Eq "$s"; then bad "$rel imports $s"; fi
     done
 done < "$LIST"
@@ -58,7 +60,13 @@ done < "$LIST"
 # format identifier, never fetched)
 while IFS= read -r f; do
     rel="${f#"$APP"/}"
-    hits="$(/usr/bin/strings -a "$f" | grep -E 'mac-stats\.com|system-stats\.com|api\.github\.com|pool\.ntp\.org|google\.com|1\.1\.1\.1|https?://' | grep -v -F 'http://www.apple.com/DTDs/PropertyList-1.0.dtd' | sort -u | head -5)"
+    hits="$(/usr/bin/strings -a "$f" | grep -E 'mac-stats\.com|system-stats\.com|api\.github\.com|pool\.ntp\.org|google\.com|1\.1\.1\.1|https?://' | grep -v -F 'http://www.apple.com/DTDs/PropertyList-1.0.dtd' | sort -u)"
+    # the main binary may carry exactly the update check's two addresses (Stats/ReleaseUpdates.swift)
+    if [ "$rel" = "Contents/MacOS/Stats" ]; then
+        hits="$(printf '%s\n' "$hits" | grep -v -x -F -e 'https://api.github.com/repos/SamShmid/sam-stats/releases/latest' \
+            -e 'https://github.com/SamShmid/sam-stats/releases/download/' || true)"
+    fi
+    hits="$(printf '%s' "$hits" | head -5)"
     if [ -n "$hits" ]; then bad "$rel contains: $(echo "$hits" | tr '\n' ' ')"; fi
 done < "$LIST"
 [ "$FAIL" -eq 0 ] && ok "no service hostnames or web URLs in binaries"

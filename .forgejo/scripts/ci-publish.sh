@@ -44,7 +44,7 @@ elif [ -f dist/.notarized ]; then
 else
     KIND="Developer ID signed (Samuel Shmidman, YDVVF4HW49). Not notarized yet: on first open macOS asks you to confirm in System Settings, Privacy and Security."
 fi
-BODY="$(printf 'Sam-stats: local-only build of Stats. The app itself never checks for updates and makes no outbound connections; updates come from the separate updater (updater/).\n\n%s\n\nSHA-256: %s' "$KIND" "$SUM")"
+BODY="$(printf 'Sam-stats: local-only build of Stats. Its only outbound connection is its own update check against the GitHub releases of SamShmid/sam-stats (Settings, Updates; can be turned off).\n\n%s\n\nSHA-256: %s' "$KIND" "$SUM")"
 # the GitHub copy of the release (ci-github.sh) uses the same notes
 printf '%s\n' "$BODY" > dist/release-notes.txt
 JSON="$(/usr/bin/python3 -c 'import json,sys; print(json.dumps({"tag_name": sys.argv[1], "name": sys.argv[1], "body": sys.argv[2], "prerelease": True}))' "$TAG" "$BODY")"

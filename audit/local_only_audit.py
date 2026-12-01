@@ -68,6 +68,17 @@ FAN_HELPER_FILES = {"SMC/Helper/main.swift", "SMC/Helper/protocol.swift", "Kit/h
 # SMJobBless / SMAppService / NSXPC only in the helper itself and its client in Kit
 FAN_HELPER_PRIV_FILES = {"SMC/Helper/main.swift", "SMC/Helper/protocol.swift", "Kit/helpers.swift"}
 URL_LITERAL = re.compile(r"\b(?:https?|wss?|ftp|mqtts?|tcp|udp)://", re.I)
+# The update check (Sam asked for it, Dec 1 2026) is the app's only network use.
+# It lives in this one file; there, and only there, URLSession may be used, and
+# only these two URLs may appear: the GitHub API for the latest release of
+# SamShmid/sam-stats and that repository's release downloads.
+UPDATES_FILE = "Stats/ReleaseUpdates.swift"
+UPDATES_URLS = {"https://api.github.com/repos/SamShmid/sam-stats/releases/latest",
+                "https://github.com/SamShmid/sam-stats/releases/download/"}
+UPDATES_NET = re.compile(r"^(?:NS)?URLSession\w*$|^URLRequest$")
+UPDATES_IMPORTS = {"CryptoKit", "Compression"}
+UPDATES_TEST = "Tests/ReleaseUpdatesTests.swift"   # its tests may import CryptoKit (to hash fixtures)
+UPDATES_TEST_TOOLS = {"/usr/bin/codesign"}   # the tests re-sign an ad-hoc fixture; the app never runs codesign
 
 
 def strip_comments(src):
@@ -137,6 +148,10 @@ SUBPROCESS_ALLOW = {
     "Modules/Disk/readers.swift": ['let task = Process()'],
     "Modules/RAM/readers.swift": ['let task = Process()'],
     "Modules/Net/readers.swift": ['guard let output = process(', 'let output = process('],
+    # update check: unzip and copy the verified download, Gatekeeper check, relaunch, remove the old LaunchAgent
+    "Stats/ReleaseUpdates.swift": ['let unzip = Process()', 'let copy = Process()', 'let spctl = Process()', 'let relaunch = Process()', 'let launchctl = Process()'],
+    # its unit tests: build fixture zips, load and inspect a throwaway test LaunchAgent
+    "Tests/ReleaseUpdatesTests.swift": ['let p = Process()'],
     "Modules/Bluetooth/readers.swift": [
         'guard let res = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"], timeout: 10) else {',
         'guard let res = process(path: "/usr/bin/pmset", arguments: ["-g", "accps", "-xml"], timeout: 10) else { return [] }',
@@ -145,7 +160,7 @@ SUBPROCESS_ALLOW = {
 # Absolute tool paths that may appear as string literals in code.
 TOOL_PATH = re.compile(r'"(/(?:usr/s?bin|s?bin|opt|usr/local)/[^"\s]*)"')
 TOOL_ALLOW = {"/bin/sh", "/bin/ps", "/bin/bash", "/usr/bin/top", "/usr/bin/pmset", "/usr/bin/uptime", "/usr/bin/nettop",
-              "/usr/sbin/diskutil", "/usr/sbin/system_profiler", "/bin/launchctl", "/usr/sbin/smartctl", "/usr/local/bin/smartctl", "/opt/homebrew/bin/smartctl"}
+              "/usr/sbin/diskutil", "/usr/sbin/system_profiler", "/bin/launchctl", "/usr/bin/ditto", "/usr/sbin/spctl", "/usr/sbin/smartctl", "/usr/local/bin/smartctl", "/opt/homebrew/bin/smartctl"}
 OPEN = re.compile(r"\bNSWorkspace\.shared\.open\w*\s*\(|\bopenURL\b|\bLSOpen\w*\s*\(")
 OPEN_ALLOW = {
     "LaunchAtLogin/main.swift": ['NSWorkspace.shared.openApplication(at: NSURL.fileURL(withPath: mainPath), configuration: NSWorkspace.OpenConfiguration(), completionHandler: { _, _ in'],
@@ -179,9 +194,18 @@ for rel, p in files():
                 # helper's own XPC bookkeeping method is named accept(), not the socket call
                 if rule == "net-api" and rel == "SMC/Helper/main.swift" and "func accept(_ connection: NSXPCConnection)" in lines[ln - 1]:
                     continue
+            if rel == UPDATES_FILE:
+                if rule == "net-api" and UPDATES_NET.match(m.group(0)):
+                    continue
+                if rule == "removed-symbol" and lines[ln - 1].strip() == 'static let oldFolder = "Library/Application Support/Sam-stats Updater"':
+                    continue
             fail(rule, "%s:%d" % (rel, ln), lines[ln - 1])
     for m in URL_LITERAL.finditer(src):
         ln = src.count("\n", 0, m.start()) + 1
+        if rel == UPDATES_FILE:
+            lit = re.match(r'[^"\s]*', src[m.start():]).group(0)
+            if lit in UPDATES_URLS:
+                continue
         fail("url-literal", "%s:%d" % (rel, ln), lines[ln - 1])
     for i, line in enumerate(lines, 1):
         s = line.strip()
@@ -190,12 +214,15 @@ for rel, p in files():
         if OPEN.search(line) and s not in OPEN_ALLOW.get(rel, []):
             fail("open-site", "%s:%d" % (rel, i), s)
         for m in TOOL_PATH.finditer(line):
-            if m.group(1) not in TOOL_ALLOW:
+            if m.group(1) not in TOOL_ALLOW and not (rel == UPDATES_TEST and m.group(1) in UPDATES_TEST_TOOLS):
                 fail("tool-path", "%s:%d" % (rel, i), s)
     if rel.endswith(".swift"):
         for m in IMPORT.finditer(src):
-            if m.group(1) not in IMPORT_ALLOW:
+            if m.group(1) not in IMPORT_ALLOW and not (rel in (UPDATES_FILE, UPDATES_TEST) and m.group(1) in UPDATES_IMPORTS):
                 fail("import", "%s:%d" % (rel, src.count("\n", 0, m.start()) + 1), m.group(0).strip())
+
+if not os.path.exists(os.path.join(ROOT, UPDATES_FILE)):
+    fail("updates-file", UPDATES_FILE, "missing; the audit's network exception names this file")
 
 # ---- 2. files and directories that must stay gone; dependency managers ----
 GONE = ["Kit/plugins/SystemStats.swift", "Kit/plugins/Updater.swift", "Stats/Views/Update.swift", "Stats/Views/Support.swift",
@@ -358,6 +385,8 @@ for rel, p in files():
         for m in re.finditer(r"\bhttps?://[^\s\"'<>)]+", s):
             u = m.group(0)
             if u.startswith(("http://www.apple.com/DTDs/", "http://www.w3.org/", "http://docs.oasis-open.org/xliff/")):
+                continue
+            if rel == "scripts/verify-bundle.sh" and u in UPDATES_URLS:
                 continue
             fail("url-in-file", "%s:%d" % (rel, s.count("\n", 0, m.start()) + 1), u)
     if is_script and rel not in NET_TOOL_ALLOW:

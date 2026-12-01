@@ -1,9 +1,10 @@
 # Release automation
 
-## Two different things called "update"
+## Updates
 
-- The app never checks for updates, never downloads, never contacts any server. That code was deleted and the audit fails the build if it returns.
-- The separate updater (`updater/`, a per-user LaunchAgent outside the app) installs new releases. It reads the latest release of the public GitHub repository `SamShmid/sam-stats` and downloads the zip from that release, then checks SHA-256, Developer ID team, notarization, bundle id and build number before installing.
+- Upstream's updater (its servers, upstream's GitHub, DMG self-install) was deleted and the audit fails the build if it returns.
+- The app checks for updates itself (`Stats/ReleaseUpdates.swift`): at launch and every 24 hours, against the latest release of the public GitHub repository `SamShmid/sam-stats`. It downloads the zip from that release and checks SHA-256, zip paths, Developer ID team, notarization, bundle id and build number before installing. That is why a release must carry the zip and the `SHA-256:` line in its notes, and why the tag's build number must go up.
+- The separate updater (`updater/`, a per-user LaunchAgent) did this before; the switch-over release removes it from Sam's Mac on first launch, and the next release deletes `updater/` and the private mirror it read from.
 
 ## Where things run
 
@@ -14,7 +15,7 @@
 
 ## A release, step by step
 
-Push a tag `local-v<version>-<build>`, for example `local-v3.1.2-8` (the build number must be higher than the last one; the updater compares it).
+Push a tag `local-v<version>-<build>`, for example `local-v3.1.2-8` (the build number must be higher than the last one; the app's update check compares it).
 
 1. Checkout of that commit (plain git, no marketplace actions).
 2. `make audit test-smc build`.
@@ -23,7 +24,7 @@ Push a tag `local-v<version>-<build>`, for example `local-v3.1.2-8` (the build n
 5. `ci-github.sh <tag> --check-zip`: unpacks the zip and scans every file in it the same way (the Makefile keeps build paths out of the binaries: `#file` is `Module/File.swift` and debug symbols are stripped, they stay in the dSYMs). A finding stops the release.
 6. Notarize and staple.
 7. `ci-publish.sh`: Forgejo release with the zip; its notes carry the SHA-256 (also written to `dist/release-notes.txt`).
-8. `ci-github.sh <tag>`: scans again (tree, zip, notes, commit message), pushes the public tree as one commit on GitHub `main` plus the same tag, creates the GitHub release as a draft with the same notes, uploads the zip and a `SHA256SUMS` file, then publishes it as the latest release. The updater sees it only after both files are there.
+8. `ci-github.sh <tag>`: scans again (tree, zip, notes, commit message), pushes the public tree as one commit on GitHub `main` plus the same tag, creates the GitHub release as a draft with the same notes, uploads the zip and a `SHA256SUMS` file, then publishes it as the latest release. The app's update check sees it only after both files are there.
 
 Re-running a release job is safe: `ci-publish.sh` keeps an existing Forgejo release and downloads its zip in place of the one just rebuilt, and `ci-github.sh` keeps a tag already on GitHub if it holds the same source, reuses an existing (draft) release whose notes carry the same SHA-256, and uploads only missing files.
 
@@ -51,7 +52,7 @@ The token is read from the environment and passed to `git` (credential helper) a
 
 ## Rules
 
-- Only Sam may release. Other collaborators with write access (agents) can push tags, and a release ends up signed, notarized, on public GitHub and installed by the updater on Sam's Macs. Two gates in code: the release job runs only `if: github.actor == 'sam' && github.actor == github.repository_owner`, and `ci-github.sh` refuses to publish unless `RELEASE_ACTOR` is `sam`.
+- Only Sam may release. Other collaborators with write access (agents) can push tags, and a release ends up signed, notarized, on public GitHub and installed by the app's update check on Sam's Macs. Two gates in code: the release job runs only `if: github.actor == 'sam' && github.actor == github.repository_owner`, and `ci-github.sh` refuses to publish unless `RELEASE_ACTOR` is `sam`.
 - Third gate, a repository setting Sam sets himself: Forgejo, `sam/stats-local-only`, Settings, Tags, protected tag: Tag name or pattern `local-v*`, Allowed to create: user `sam` only (no teams, no other users). Save. Then nobody else can push such a tag at all.
 - Tokens are scoped to the step that needs them: `RELEASE_TOKEN` only on the Forgejo publish step, `GH_RELEASE_TOKEN` only on the GitHub step.
 - Forks and pull requests never reach the release workflow or its secrets.

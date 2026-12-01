@@ -1,10 +1,72 @@
 # Sam-stats
 
-A macOS menu bar system monitor. It is a fork of [exelban/stats](https://github.com/exelban/stats) (Stats, by Serhiy Mytrovtsiy, MIT license) with every part that talks to the internet on its own removed, just in case: no telemetry, no update checks, no cloud account, no public IP lookup, no connectivity pings, no web links. The code for those features is deleted, not switched off.
+A macOS menu bar system monitor. It is a fork of [exelban/stats](https://github.com/exelban/stats) (Stats, by Serhiy Mytrovtsiy, MIT license) with every part that talks to the internet removed: no telemetry, no cloud account, no public IP lookup, no connectivity pings, no web links. The code for those features is deleted, not switched off. The one thing that goes online is the app's own update check, which asks this repository's GitHub releases for a newer version; you can turn it off.
 
 All the credit for the app goes to exelban and the Stats contributors. This fork only takes things out and keeps up with upstream releases. It is not affiliated with or endorsed by the upstream author, so please do not report problems with this fork upstream.
 
 Current base: upstream Stats 3.1.2.
+
+## Install
+
+Requires macOS 12 or newer, Apple silicon or Intel.
+
+1. Download `Sam-stats-<version>.zip` from the [latest release](https://github.com/SamShmid/sam-stats/releases/latest).
+2. Double-click the zip to unzip it, then drag `Sam-stats.app` into your **Applications** folder. Run it from there: the app can only update itself when it is in a folder you can write to, and macOS runs apps opened straight from Downloads from a temporary read-only copy.
+3. Open Sam-stats. Releases are signed with a Developer ID and notarized by Apple, so macOS asks once whether you want to open an app downloaded from the internet. Click **Open**. If macOS says it cannot open the app, go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to the message about Sam-stats, and confirm ([Apple's guide](https://support.apple.com/en-us/102445)).
+4. The setup assistant opens on first launch. Sam-stats lives in the menu bar; there is no Dock icon unless you turn it on in Settings.
+5. On macOS 26, if no icons appear in the menu bar, allow Sam-stats under **System Settings > Menu Bar**.
+
+To check a download by hand before opening it, compare the zip's SHA-256 with the one in the release notes (also in the release's `SHA256SUMS` file), then check the signature and notarization:
+
+```
+shasum -a 256 Sam-stats-3.1.2.zip
+codesign --verify --deep --strict Sam-stats.app && spctl -a -t exec -vv Sam-stats.app
+```
+
+`spctl` should print `source=Notarized Developer ID`.
+
+### Permissions and prompts
+
+Sam-stats needs no permissions to show CPU, GPU, memory, disk, sensor, battery and network counters. Some optional features ask for one:
+
+- **Fan control** (Sensors module): reading fan speeds needs nothing. Changing fan mode or speed needs the bundled fan helper, a small background service that talks only to Sam-stats on this Mac. Click **Install fan helper** in the Sensors popup; macOS asks you to allow it under **System Settings > General > Login Items & Extensions** (Allow in the Background). The helper has no network access.
+- **Wi-Fi name** (Network module): macOS only reveals the Wi-Fi network name to apps with Location Services permission. The Network popup has a button for it. No location is ever requested.
+- **Start at login**: a switch in Settings; macOS lists Sam-stats under Login Items.
+- **Bluetooth** (battery levels of paired devices): macOS may ask for Bluetooth access the first time the module reads it.
+
+## Updates
+
+Sam-stats checks for updates itself, the way apps that use [Sparkle](https://sparkle-project.org/documentation/customization/) do:
+
+- **When:** at launch, then once every 24 hours while it stays open (counted from the last check, so a Mac that slept through the time checks soon after it wakes).
+- **What it asks:** the GitHub API for the latest release of this repository (`SamShmid/sam-stats`). Drafts and pre-releases are ignored. The request carries only the headers macOS adds to any web request (`Accept`, `Accept-Language` with your preferred languages, `Accept-Encoding`) and the User-Agent `Sam-stats`; no cookies, no account, ID or analytics. GitHub sees your IP address, as with any download from it.
+- **When there is a newer version:** a window shows the release notes with **Install and Relaunch** or **Later**. Later asks again at the next check. The window does not block the app: the menu bar keeps updating while it is open.
+- **Before installing**, it downloads the zip from that release and checks it. If any check fails, nothing is installed and the current version keeps running:
+  - the SHA-256 of the zip matches the one published in the release notes;
+  - every file in the zip stays inside `Sam-stats.app` (no absolute paths, no `..`, no links pointing outside, no entries hidden from the zip's directory), and the download and the unpacked app stay under 256 MB and 1 GB (a release is about 8 MB and 20 MB);
+  - the app is signed with the Developer ID of team `YDVVF4HW49`, every part of the signature is valid, and Apple notarized it (Gatekeeper reports `source=Notarized Developer ID`). For this check macOS may itself contact Apple about the notarization ticket, as it does when you open any downloaded app;
+  - the bundle identifier is `eu.exelban.Stats` and the build number matches the release.
+- **Installing:** it replaces the app in place (same path, so Login Items and the fan helper approval stay valid) and relaunches. The previous version goes to the Trash. If the replacement fails halfway, the previous version is kept, and the message says where it is.
+- **Earlier separate updater:** builds before this one were updated by a separate LaunchAgent (`com.sam.sam-stats-update`). The first launch of this release from `/Applications` unloads and disables it and moves its files to the Trash.
+
+**Settings > Updates** (in the app's Settings window):
+
+- **Check for updates automatically**: on by default. Turn it off and Sam-stats never goes online unless you click Check for Updates.
+- **Install updates automatically**: off by default. When on, a newer release that passes every check is installed and the app relaunches without asking.
+- **Check for Updates…**: checks now and tells you the result. Sam-stats has no menu of its own in the menu bar, because it runs as a menu bar app; with **Show icon in dock** on, the item is also in the Sam-stats application menu while the Settings window is in front.
+
+You can always update by hand instead: quit Sam-stats, download the new zip from the [releases page](https://github.com/SamShmid/sam-stats/releases), and replace the app in Applications.
+
+The update check is the only network code in the app. It lives in one file, `Stats/ReleaseUpdates.swift`; the static audit fails the build if networking code or any other web address appears anywhere else, and `scripts/verify-bundle.sh` checks that the built app contains only the two GitHub addresses it uses. See [docs/CHANGES.md](docs/CHANGES.md) and [docs/RUNTIME_NETWORK_TEST.md](docs/RUNTIME_NETWORK_TEST.md).
+
+A Homebrew cask is possible later; there is none today.
+
+## Uninstall
+
+1. Quit Sam-stats (Settings window, **Close application**).
+2. If you installed the fan helper, switch Sam-stats off under **System Settings > General > Login Items & Extensions** (Allow in the Background). The helper runs from inside the app, so it goes with it.
+3. Move `Sam-stats.app` from Applications to the Trash.
+4. Optional, to remove settings and history: `defaults delete eu.exelban.Stats`, then move `~/Library/Application Support/Stats` to the Trash if it exists.
 
 ## What it shows
 
@@ -12,7 +74,7 @@ CPU, GPU, memory, disks, sensors and fans (including fan control through the loc
 
 ## What was removed
 
-- Update checks against the upstream servers and GitHub, the update download and self-install, the update window and settings.
+- Upstream's update checks against its servers and GitHub, its DMG download and silent self-install, and its update window (replaced by the update check above, against this repository only).
 - The System Stats cloud service: account sign-in, device registration, metric upload (MQTT/WebSocket), sensor-name upload, remote control, remote updates, and the Remote module.
 - Public IP and country lookup.
 - The internet connectivity probe (ICMP ping to 1.1.1.1, HTTP check of google.com) and the latency, jitter and connectivity history it fed. The Network popup shows the local link state, interface and local IP instead.
@@ -22,29 +84,11 @@ CPU, GPU, memory, disks, sensors and fans (including fan control through the loc
 
 What stays and why is listed in [docs/CHANGES.md](docs/CHANGES.md): reading local counters, Bluetooth (talks to paired devices over the radio, not the internet), the local fan helper (talks to the app over local XPC only), and local tools such as `top`, `nettop` and `diskutil`.
 
-A static audit (`make audit`, in `audit/local_only_audit.py`) fails the build if networking APIs, URLs or the removed code come back, and `scripts/verify-bundle.sh` checks the built app for network libraries and symbols. [docs/RUNTIME_NETWORK_TEST.md](docs/RUNTIME_NETWORK_TEST.md) describes how to watch a running build for connections.
-
-## Updates
-
-The app itself never checks for updates. A separate updater, outside the app, does: `updater/sam-stats-update`, installed with `sh updater/install.sh` as a per-user LaunchAgent that runs at login and once a day.
-
-It asks the GitHub API for the latest release of this repository (SamShmid/sam-stats), and only if that release has a higher build number than the installed app does it download the zip from this repository's release. Before installing it checks:
-
-- the SHA-256 of the zip against the one published in the release notes,
-- the code signature, and that it is signed by the Developer ID team `YDVVF4HW49`,
-- Apple notarization (Gatekeeper),
-- the bundle identifier and build number.
-
-If any check fails it installs nothing. Those GitHub requests are the only network traffic of Sam-stats, and they come from the updater, not from the app. (The Gatekeeper check is done by macOS, which may itself ask Apple about the notarization ticket.) To remove the updater: `launchctl bootout gui/$(id -u)/com.sam.sam-stats-update`, then delete `~/Library/LaunchAgents/com.sam.sam-stats-update.plist` and `~/Library/Application Support/Sam-stats Updater`.
+A static audit (`make audit`, in `audit/local_only_audit.py`) fails the build if networking APIs, URLs or the removed code come back outside the update check, and `scripts/verify-bundle.sh` checks the built app for network libraries and symbols.
 
 ## Releases
 
-Releases are built, Developer ID signed and notarized on Sam's own build Mac, then published here with the zip, a `SHA256SUMS` file and the source for that release. Each release's notes carry the zip's SHA-256. To check a download by hand:
-
-```
-shasum -a 256 Sam-stats-3.1.2.zip
-codesign --verify --deep --strict Sam-stats.app && spctl -a -t exec -vv Sam-stats.app
-```
+Releases are built, Developer ID signed and notarized on Sam's own build Mac, then published here with the zip, a `SHA256SUMS` file and the source for that release. Each release's notes carry the zip's SHA-256. The tag is `local-v<version>-<build>`; the build number is what the update check compares.
 
 ## Build
 
@@ -52,6 +96,7 @@ macOS with Xcode 26 or newer. No other tools, no downloads during the build.
 
 ```
 make audit      # static local-only audit
+make test       # unit tests, including the update check against local fixtures
 make test-smc   # sensor reader tests with fake hardware
 make build      # compile, unsigned
 make sign       # ad-hoc signature
@@ -59,7 +104,7 @@ make verify     # inspect the built bundle
 make package    # zip in dist/ and print its SHA-256
 ```
 
-Details are in [docs/MACOS_BUILD.md](docs/MACOS_BUILD.md).
+Details are in [docs/MACOS_BUILD.md](docs/MACOS_BUILD.md). A locally built, ad-hoc signed app finds updates but refuses to install them, because they must be signed by team `YDVVF4HW49`.
 
 ## License
 

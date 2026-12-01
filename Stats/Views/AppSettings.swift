@@ -60,6 +60,7 @@ class ApplicationSettings: NSStackView {
     }
     
     private var startAtLoginBtn: NSSwitch?
+    private var autoInstallUpdatesBtn: NSSwitch?
     
     private var combinedModulesView: PreferencesSection?
     
@@ -113,6 +114,24 @@ class ApplicationSettings: NSStackView {
             PreferencesRow("macOS widgets", component: self.switchView(
                 action: #selector(self.toggleSystemWidgetsUpdatesState),
                 state: self.systemWidgetsUpdatesState
+            ))
+        ]))
+        
+        // Sam-stats updates (the app's only network use: GitHub releases of SamShmid/sam-stats)
+        let autoInstall = self.switchView(
+            action: #selector(self.toggleAutoInstallUpdates),
+            state: ReleaseUpdates.shared.autoInstall
+        )
+        autoInstall.isEnabled = ReleaseUpdates.shared.autoCheck
+        self.autoInstallUpdatesBtn = autoInstall
+        scrollView.stackView.addArrangedSubview(PreferencesSection(title: localizedString("Updates"), [
+            PreferencesRow(localizedString("Check for updates automatically"), component: self.switchView(
+                action: #selector(self.toggleAutoCheckUpdates),
+                state: ReleaseUpdates.shared.autoCheck
+            )),
+            PreferencesRow(localizedString("Install updates automatically"), component: autoInstall),
+            PreferencesRow(localizedString("Check for updates"), component: self.buttonView(
+                #selector(self.checkForUpdatesNow), text: localizedString("Check for Updates…")
             ))
         ]))
         
@@ -266,6 +285,19 @@ class ApplicationSettings: NSStackView {
         if state == .off {
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
+    }
+    
+    @objc private func toggleAutoCheckUpdates(_ sender: NSControl) {
+        ReleaseUpdates.shared.autoCheck = controlState(sender)
+        self.autoInstallUpdatesBtn?.isEnabled = ReleaseUpdates.shared.autoCheck
+    }
+    
+    @objc private func toggleAutoInstallUpdates(_ sender: NSControl) {
+        ReleaseUpdates.shared.autoInstall = controlState(sender)
+    }
+    
+    @objc private func checkForUpdatesNow() {
+        ReleaseUpdates.shared.check(userInitiated: true)
     }
     
     @objc private func toggleLaunchAtLogin(_ sender: NSButton) {
