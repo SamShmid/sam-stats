@@ -251,6 +251,22 @@ class ReleaseUpdatesTests: XCTestCase {
 
     // MARK: the prompt does not block the main queue (widgets update through it)
 
+    func testUpdatePromptButtonInsets() throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        for hasNotes in [false, true] {
+            let panel = ReleasePromptWindow(
+                title: "Sam-stats", message: "3.1.2 (build 10)", notes: hasNotes ? "Release notes" : nil,
+                primary: hasNotes ? "Install and Relaunch" : "OK", secondary: hasNotes ? "Later" : nil
+            ) { _ in }
+            defer { panel.dismiss() }
+            panel.layoutIfNeeded()
+            let content = try XCTUnwrap(panel.contentView)
+            let button = panel.primaryButton.convert(panel.primaryButton.bounds, to: content)
+            XCTAssertEqual(content.bounds.maxX - button.maxX, 20, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(button.minY, 16)
+        }
+    }
+
     func testPromptIsNotModal() {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)   // no focus taken from the person at the Mac
