@@ -22,10 +22,6 @@
 //  "Check for Updates…" in the application menu, no install attempt from a
 //  read-only or translocated location.
 //
-//  Also, while the switch-over release is current: removes the separate
-//  LaunchAgent used before this (com.sam.sam-stats-update), moving its files to
-//  the Trash. To be deleted in the release after that.
-//
 
 import Cocoa
 import CryptoKit
@@ -51,12 +47,8 @@ internal final class ReleaseUpdates: NSObject, URLSessionTaskDelegate {
     static let team = "YDVVF4HW49"
     static let bundleID = "eu.exelban.Stats"
     static let appName = "Sam-stats.app"
-    // the place the old LaunchAgent installed to; only a copy there removes it
-    static let installedPath = "/Applications/Sam-stats.app"
     // Developer ID Application certificate of team YDVVF4HW49, notarized by Apple
     static let requirement = "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"YDVVF4HW49\" and notarized"
-    static let oldAgentLabel = "com.sam.sam-stats-update"
-    static let oldFolder = "Library/Application Support/Sam-stats Updater"
     // Sparkle's default SUScheduledCheckInterval
     static let interval: TimeInterval = 24 * 60 * 60
 
@@ -76,7 +68,6 @@ internal final class ReleaseUpdates: NSObject, URLSessionTaskDelegate {
     var tell: ((String, String?) -> Void)?
     var relaunch: ((URL) -> Void)?
     var move: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) }
-    var launchctl: ([String]) -> Int32? = ReleaseUpdates.runLaunchctl
     // Size limits: a release zip is about 8 MB and unpacks to about 20 MB.
     var maxDownload = 256 * 1024 * 1024
     var maxUnpacked = 1024 * 1024 * 1024
@@ -123,9 +114,6 @@ internal final class ReleaseUpdates: NSObject, URLSessionTaskDelegate {
 
     func start() {
         self.trashLeftoverFromLastInstall()
-        if self.bundleURL.path == ReleaseUpdates.installedPath {
-            self.removeOldLaunchAgent(home: FileManager.default.homeDirectoryForCurrentUser)
-        }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(self.didWake), name: NSWorkspace.didWakeNotification, object: nil)
         // a check at every launch, then once a day while the app stays open
         self.scheduleNext(delay: 5)
@@ -541,47 +529,6 @@ internal final class ReleaseUpdates: NSObject, URLSessionTaskDelegate {
         } catch {
             self.log.error("could not move the previous version to the Trash: \(error.localizedDescription, privacy: .public)")
         }
-    }
-
-    // MARK: - one-time switch-over from the separate LaunchAgent
-
-    // Unloads and disables the old LaunchAgent and moves its plist and its
-    // folder to the Trash. Does nothing when neither exists. Returns what it did.
-    @discardableResult
-    func removeOldLaunchAgent(home: URL, label: String = ReleaseUpdates.oldAgentLabel) -> [String] {
-        let fm = FileManager.default
-        let agent = home.appendingPathComponent("Library/LaunchAgents/\(label).plist")
-        let dir = home.appendingPathComponent(ReleaseUpdates.oldFolder)
-        guard fm.fileExists(atPath: agent.path) || fm.fileExists(atPath: dir.path) else { return [] }
-        var done: [String] = []
-        let domain = "gui/\(getuid())"
-        for args in [["bootout", "\(domain)/\(label)"], ["disable", "\(domain)/\(label)"]] {
-            guard let status = self.launchctl(args) else { continue }
-            done.append("\(args[0]) \(status)")
-            self.log.info("launchctl \(args[0], privacy: .public) \(label, privacy: .public): \(status, privacy: .public)")
-        }
-        for item in [agent, dir] where fm.fileExists(atPath: item.path) {
-            do {
-                var trashed: NSURL?
-                try fm.trashItem(at: item, resultingItemURL: &trashed)
-                done.append("trashed \(trashed?.path ?? item.lastPathComponent)")
-                self.log.info("moved \(item.lastPathComponent, privacy: .public) of the old LaunchAgent to the Trash")
-            } catch {
-                self.log.error("could not move \(item.lastPathComponent, privacy: .public) to the Trash: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-        return done
-    }
-
-    static func runLaunchctl(_ args: [String]) -> Int32? {
-        let launchctl = Process()
-        launchctl.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        launchctl.arguments = args
-        launchctl.standardOutput = FileHandle.nullDevice
-        launchctl.standardError = FileHandle.nullDevice
-        do { try launchctl.run() } catch { return nil }
-        launchctl.waitUntilExit()
-        return launchctl.terminationStatus
     }
 
     // MARK: - URLSessionTaskDelegate

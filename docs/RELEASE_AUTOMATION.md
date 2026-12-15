@@ -4,7 +4,7 @@
 
 - Upstream's updater (its servers, upstream's GitHub, DMG self-install) was deleted and the audit fails the build if it returns.
 - The app checks for updates itself (`Stats/ReleaseUpdates.swift`): at launch and every 24 hours, against the latest release of the public GitHub repository `SamShmid/sam-stats`. It downloads the zip from that release and checks SHA-256, zip paths, Developer ID team, notarization, bundle id and build number before installing. That is why a release must carry the zip and the `SHA-256:` line in its notes, and why the tag's build number must go up.
-- The separate updater (`updater/`, a per-user LaunchAgent) did this before; the switch-over release removes it from Sam's Mac on first launch, and the next release deletes `updater/` and the private mirror it read from.
+- A separate per-user LaunchAgent updater did this before build 9; build 9 removed it from the Macs on first launch, and the code for it and for that switch-over is now deleted.
 
 ## Where things run
 

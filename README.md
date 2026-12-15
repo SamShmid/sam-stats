@@ -2,7 +2,7 @@
 
 A macOS menu bar system monitor. It is a fork of [exelban/stats](https://github.com/exelban/stats) (Stats, by Serhiy Mytrovtsiy, MIT license) with every part that talks to the internet removed: no telemetry, no cloud account, no public IP lookup, no connectivity pings, no web links. The code for those features is deleted, not switched off. The one thing that goes online is the app's own update check, which asks this repository's GitHub releases for a newer version; you can turn it off.
 
-All the credit for the app goes to exelban and the Stats contributors. This fork only takes things out and keeps up with upstream releases. It is not affiliated with or endorsed by the upstream author, so please do not report problems with this fork upstream.
+All the credit for the app goes to exelban and the Stats contributors. This fork also adds a menu bar editor to the Dashboard. It is not affiliated with or endorsed by the upstream author, so please do not report problems with this fork upstream.
 
 Current base: upstream Stats 3.1.2.
 
@@ -24,6 +24,12 @@ codesign --verify --deep --strict Sam-stats.app && spctl -a -t exec -vv Sam-stat
 ```
 
 `spctl` should print `source=Notarized Developer ID`.
+
+### Arrange the menu bar
+
+Open Dashboard and click Edit. Drag modules into order, or select a module and use the arrows. Minus hides a module while keeping its readers active. Plus restores it. Disabled modules and modules with no active widgets stay out of the editor. Click Done to save or Cancel to discard the edit.
+
+Saving a new layout groups separate menu bar items into one. Reordering an existing summary chart keeps the chart. Hiding modules from a summary switches the display to individual widgets in the group.
 
 ### Permissions and prompts
 
@@ -47,15 +53,14 @@ Sam-stats checks for updates itself, the way apps that use [Sparkle](https://spa
   - the app is signed with the Developer ID of team `YDVVF4HW49`, every part of the signature is valid, and Apple notarized it (Gatekeeper reports `source=Notarized Developer ID`). For this check macOS may itself contact Apple about the notarization ticket, as it does when you open any downloaded app;
   - the bundle identifier is `eu.exelban.Stats` and the build number matches the release.
 - **Installing:** it replaces the app in place (same path, so Login Items and the fan helper approval stay valid) and relaunches. The previous version goes to the Trash. If the replacement fails halfway, the previous version is kept, and the message says where it is.
-- **Earlier separate updater:** builds before this one were updated by a separate LaunchAgent (`com.sam.sam-stats-update`). The first launch of this release from `/Applications` unloads and disables it and moves its files to the Trash.
 
-**Settings > Updates** (in the app's Settings window):
+**Settings > Updates** (in the app's Settings window) has three controls:
 
-- **Check for updates automatically**: on by default. Turn it off and Sam-stats never goes online unless you click Check for Updates.
+- **Check for updates automatically**: on by default. To opt out of automatic checks, turn it off; Sam-stats then never goes online unless you click Check for Updates.
 - **Install updates automatically**: off by default. When on, a newer release that passes every check is installed and the app relaunches without asking.
-- **Check for Updates…**: checks now and tells you the result. Sam-stats has no menu of its own in the menu bar, because it runs as a menu bar app; with **Show icon in dock** on, the item is also in the Sam-stats application menu while the Settings window is in front.
+- **Check for Updates…**: checks now and tells you the result, so you can update by hand any time, whether or not automatic checks are on. Sam-stats has no menu of its own in the menu bar, because it runs as a menu bar app; with **Show icon in dock** on, the same item is also in the Sam-stats application menu while the Settings window is in front.
 
-You can always update by hand instead: quit Sam-stats, download the new zip from the [releases page](https://github.com/SamShmid/sam-stats/releases), and replace the app in Applications.
+Nothing else needs installing for updates: the check is part of the app. You can also update without the app's check: quit Sam-stats, download the new zip from the [releases page](https://github.com/SamShmid/sam-stats/releases), and replace the app in Applications.
 
 The update check is the only network code in the app. It lives in one file, `Stats/ReleaseUpdates.swift`; the static audit fails the build if networking code or any other web address appears anywhere else, and `scripts/verify-bundle.sh` checks that the built app contains only the two GitHub addresses it uses. See [docs/CHANGES.md](docs/CHANGES.md) and [docs/RUNTIME_NETWORK_TEST.md](docs/RUNTIME_NETWORK_TEST.md).
 

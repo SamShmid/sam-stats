@@ -85,8 +85,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             return event
         }
         
-        // Sam-stats: the update check (the app's only network use) and the
-        // one-time removal of the old separate updater
+        // Sam-stats: the update check (the app's only network use)
         ReleaseUpdates.shared.start()
         self.applicationMenu()
 
@@ -156,8 +155,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     
     private func showSettingsIfNoActiveWidgets() {
         if self.pauseState { return }
-        if Store.shared.bool(key: "CombinedModules", defaultValue: false), CombinedModulesWidget.current != .widgets { return }
-        let hasActive = modules.contains(where: { $0.enabled != false && $0.available != false && $0.menuBar.widgets.contains(where: { $0.isActive }) })
+        let combined = Store.shared.bool(key: "CombinedModules", defaultValue: false)
+        if combined && CombinedModulesWidget.current != .widgets { return }
+        let hasActive = modules.contains { $0.menuBarEligible && (!combined || !$0.menuBarHidden) }
         if hasActive { return }
         self.ensureSettingsWindow().setIsVisible(true)
     }

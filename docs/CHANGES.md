@@ -2,16 +2,20 @@
 
 Base: exelban/stats tag `v3.1.2`, commit `fa4235cd83f19f05d9369dd10c3d2ca8ab880fc6` (first fork base: `v3.1.0`, `ed5ac2677fde44fbeee9fcff557228bc7b31a440`).
 
+## Separate updater removed (Dec 1, 2026)
+
+Every Mac that ran the separate updater is on build 9 and the switch-over has removed it there, so the switch-over is gone too: `removeOldLaunchAgent`, its constants and its call at launch in `Stats/ReleaseUpdates.swift`, its test in `Tests/ReleaseUpdatesTests.swift`, the `updater/` folder (`README.md`, `install.sh`, `sam-stats-update`) and the audit allowances that existed only for them (the `launchctl` subprocess in `ReleaseUpdates.swift`, the old folder name, the `updater/` exclusion). The in-app update check and all its checks are unchanged.
+
 ## In-app update check (Dec 1, 2026)
 
-Sam asked for updates from inside the app in place of the separate LaunchAgent (`updater/`), so there is no script to install or run. This is the app's only network code, in one file, `Stats/ReleaseUpdates.swift`:
+Sam asked for updates from inside the app in place of the separate LaunchAgent updater (since removed, see above), so there is no script to install or run. This is the app's only network code, in one file, `Stats/ReleaseUpdates.swift`:
 
 - At launch, then every 24 hours while the app is open (from the date of the last check, so sleep does not push it back), and from "Check for Updates…" (Settings, Updates, and the application menu), it fetches `https://api.github.com/repos/SamShmid/sam-stats/releases/latest`. Nothing else is sent: no cookies, no cache, no ID.
 - If that release has a higher build number, it shows the release notes with Install and Relaunch / Later in a non-modal window (the widgets update through the main queue, so a modal alert would freeze them), or with "Install updates automatically" on, installs without asking.
 - It downloads the release's zip only from `https://github.com/SamShmid/sam-stats/releases/download/<tag>/` (GitHub redirects the download to its file host; https redirects only) and checks, as the old script did: SHA-256 against the release notes, every zip entry inside `Sam-stats.app` (no absolute paths, no `..`, links only inside the bundle, nothing written through a link; local entries back to back in central-directory order with the same names, methods and sizes, end record exactly at end of file, so nothing is hidden from the check), at most 256 MB downloaded and 1 GB unpacked, bundle id and build number read again from the staged copy that is moved into place, Developer ID of team YDVVF4HW49 with a notarization ticket (code signing requirement, strict, nested code), Gatekeeper `source=Notarized Developer ID` (spctl), bundle id `eu.exelban.Stats`, and the build number. Then it swaps the app in place and relaunches; the old copy goes to the Trash. If the new copy cannot be moved in and the old one cannot be moved back, the old one is left visible as "Sam-stats (previous version).app" and the message (shown even for automatic installs) says how to recover.
 - It does not try to install when the app is translocated or its folder is not writable.
 - Settings: "Check for updates automatically" (on), "Install updates automatically" (off), "Check for Updates…".
-- One-time switch-over, in this release only: when the app runs from `/Applications/Sam-stats.app` and finds the old LaunchAgent, it runs `launchctl bootout` and `launchctl disable` for `com.sam.sam-stats-update` and moves its plist and `~/Library/Application Support/Sam-stats Updater` to the Trash. The next release removes this code and `updater/`.
+- One-time switch-over, in build 9 (`local-v3.1.2-9`) only: when the app ran from `/Applications/Sam-stats.app` and found the old LaunchAgent, it ran `launchctl bootout` and `launchctl disable` for `com.sam.sam-stats-update` and moved its plist and its support folder to the Trash. Removed in the next release (below).
 
 How it is held to that: `make audit` allows URLSession and URL literals only in that file and only those two addresses; `scripts/verify-bundle.sh` allows NSURLSession only in the main binary and only those two strings; `make test` runs the checks against local fixtures (`Tests/ReleaseUpdatesTests.swift`); a runtime watch (docs/RUNTIME_NETWORK_TEST.md) shows one connection, to GitHub, at launch.
 
@@ -80,7 +84,6 @@ The redesigned Network dashboard shows Status (local link state), Interface and 
 - `audit/local_only_audit.py`: regression guard.
 - `scripts/adhoc-sign.sh`, `scripts/verify-bundle.sh`, `scripts/runtime-watch.sh`.
 - `Makefile` for local builds, `docs/`, `.forgejo/` workflows (see `docs/RELEASE_AUTOMATION.md`).
-- `updater/`: the separate updater used until the in-app check; removed in the release after the switch-over.
 - `Stats/ReleaseUpdates.swift`: the in-app update check, and `Tests/ReleaseUpdatesTests.swift`.
 - `scripts/public-scan.py`: checks the source tree that goes to the public GitHub copy.
 
@@ -96,4 +99,4 @@ The app's only networking code is the update check in `Stats/ReleaseUpdates.swif
 - Bluetooth (IOBluetooth, CoreBluetooth): battery levels of paired devices over the radio.
 - The fan helper: root launchd service, local XPC with the app only.
 - `NSWorkspace` opens Calendar, Finder and Activity Monitor (local apps).
-- Outside the app: at build time on the release Mac only, notarization with Apple and the GitHub publish step. (The old separate updater, until the switch-over release removes it.)
+- Outside the app: at build time on the release Mac only, notarization with Apple and the GitHub publish step.

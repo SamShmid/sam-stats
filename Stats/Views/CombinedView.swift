@@ -32,6 +32,9 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     private var activeModules: [Module] {
         modules.filter({ $0.enabled }).sorted(by: { $0.combinedPosition < $1.combinedPosition })
     }
+    private var visibleModules: [Module] {
+        self.activeModules.filter { $0.menuBarEligible && !$0.menuBarHidden }
+    }
     
     private var combinedModulesPopup: Bool {
         get { Store.shared.bool(key: "CombinedModules_popup", defaultValue: true) }
@@ -134,9 +137,8 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
             return
         }
         
-        let visibleModules = self.activeModules.filter({ !$0.menuBar.activeWidgets.isEmpty })
         var w: CGFloat = 0
-        visibleModules.enumerated().forEach { (i, m) in
+        self.visibleModules.enumerated().forEach { (i, m) in
             if i != 0 {
                 w += self.spacing
                 if self.separator {
@@ -218,7 +220,7 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     private func openModulePopup() {
         guard let window = self.menuBarItem?.button?.window else { return }
         let location = self.view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
-        let visibleModules = self.activeModules.filter({ !$0.menuBar.activeWidgets.isEmpty })
+        let visibleModules = self.visibleModules
         guard let module = visibleModules.last(where: { $0.menuBar.view.frame.minX <= location.x }) ?? visibleModules.first else { return }
         
         var userInfo: [String: Any] = [

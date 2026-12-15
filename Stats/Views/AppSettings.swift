@@ -63,8 +63,15 @@ class ApplicationSettings: NSStackView {
     private var autoInstallUpdatesBtn: NSSwitch?
     
     private var combinedModulesView: PreferencesSection?
-    
-    private let moduleSelector: ModuleSelectorView = ModuleSelectorView()
+    private lazy var combinedSwitch = self.switchView(
+        action: #selector(self.toggleCombinedModules),
+        state: self.combinedModulesState
+    )
+    private lazy var combinedDisplay = self.selectView(
+        action: #selector(self.toggleCombinedModulesWidget),
+        items: CombinedModulesWidget.all,
+        selected: CombinedModulesWidget.current.rawValue
+    )
     
     private var CPUeButton: NSButton?
     private var CPUpButton: NSButton?
@@ -136,16 +143,8 @@ class ApplicationSettings: NSStackView {
         ]))
         
         self.combinedModulesView = PreferencesSection([
-            PreferencesRow(localizedString("Combined modules"), component: self.switchView(
-                action: #selector(self.toggleCombinedModules),
-                state: self.combinedModulesState
-            )),
-            PreferencesRow(localizedString("Menu bar"), component: self.selectView(
-                action: #selector(self.toggleCombinedModulesWidget),
-                items: CombinedModulesWidget.all,
-                selected: CombinedModulesWidget.current.rawValue
-            )),
-            PreferencesRow(component: self.moduleSelector),
+            PreferencesRow(localizedString("Combined modules"), component: self.combinedSwitch),
+            PreferencesRow(localizedString("Menu bar"), component: self.combinedDisplay),
             PreferencesRow(localizedString("Spacing"), component: self.selectView(
                 action: #selector(self.toggleCombinedModulesSpacing),
                 items: CombinedModulesSpacings,
@@ -170,6 +169,8 @@ class ApplicationSettings: NSStackView {
             ))
         ])
         scrollView.stackView.addArrangedSubview(self.combinedModulesView!)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.refreshLayout), name: .toggleOneView, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.refreshLayout), name: .moduleRearrange, object: nil)
         self.updateCombinedModulesSettings()
         
         scrollView.stackView.addArrangedSubview(PreferencesSection(title: localizedString("Settings"), [
@@ -307,25 +308,30 @@ class ApplicationSettings: NSStackView {
         }
     }
     
-    @objc private func toggleCombinedModules(_ sender: NSButton) {
+    @objc private func toggleCombinedModules(_ sender: NSSwitch) {
         self.combinedModulesState = sender.state == NSControl.StateValue.on
-        self.updateCombinedModulesSettings()
         NotificationCenter.default.post(name: .toggleOneView, object: nil, userInfo: nil)
     }
     
+    @objc private func refreshLayout(_ notification: Notification) {
+        guard notification.userInfo?["module"] == nil else { return }
+        self.updateCombinedModulesSettings()
+    }
+
     private func updateCombinedModulesSettings() {
+        self.combinedSwitch.state = self.combinedModulesState ? .on : .off
+        let display = CombinedModulesWidget.current.rawValue
+        self.combinedDisplay.select(self.combinedDisplay.itemArray.first { $0.representedObject as? String == display })
         self.combinedModulesView?.setRowVisibility(1, newState: self.combinedModulesState)
-        self.combinedModulesView?.setRowVisibility(2, newState: self.combinedModulesState && CombinedModulesWidget.current != .icon)
-        for row in 3...6 {
+        for row in 2...5 {
             self.combinedModulesView?.setRowVisibility(row, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets)
         }
-        self.combinedModulesView?.setRowVisibility(7, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets && self.combinedModulesAlternateDetails)
+        self.combinedModulesView?.setRowVisibility(6, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets && self.combinedModulesAlternateDetails)
     }
     
-    @objc private func toggleCombinedModulesWidget(_ sender: NSMenuItem) {
-        guard let key = sender.representedObject as? String, let widget = CombinedModulesWidget(rawValue: key) else { return }
+    @objc private func toggleCombinedModulesWidget(_ sender: NSPopUpButton) {
+        guard let key = sender.selectedItem?.representedObject as? String, let widget = CombinedModulesWidget(rawValue: key) else { return }
         CombinedModulesWidget.current = widget
-        self.updateCombinedModulesSettings()
         NotificationCenter.default.post(name: .moduleRearrange, object: nil, userInfo: nil)
     }
     
@@ -440,187 +446,5 @@ class ApplicationSettings: NSStackView {
     
     @objc private func toggleSystemWidgetsUpdatesState(_ sender: NSButton) {
         self.systemWidgetsUpdatesState = sender.state == NSControl.StateValue.on
-    }
-}
-
-private class ModuleSelectorView: NSStackView {
-    init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 0, height: Constants.Widget.height + (Constants.Settings.margin*2)))
-        
-        self.translatesAutoresizingMaskIntoConstraints = false
-        self.edgeInsets = NSEdgeInsets(
-            top: Constants.Settings.margin,
-            left: Constants.Settings.margin,
-            bottom: Constants.Settings.margin,
-            right: Constants.Settings.margin
-        )
-        self.spacing = Constants.Settings.margin
-        
-        let background: NSVisualEffectView = {
-            let view = NSVisualEffectView(frame: NSRect.zero)
-            view.blendingMode = .withinWindow
-            view.material = .contentBackground
-            view.state = .active
-            view.wantsLayer = true
-            view.layer?.cornerRadius = 5
-            return view
-        }()
-        
-        var w = self.spacing
-        modules.filter({ $0.available }).sorted(by: { $0.combinedPosition < $1.combinedPosition }).forEach { (m: Module) in
-            let v = ModulePreview(id: m.name, icon: m.config.icon)
-            self.addArrangedSubview(v)
-            w += v.frame.width + self.spacing
-        }
-        
-        if w < 20 {
-            w = 20
-        }
-        
-        self.addSubview(background, positioned: .below, relativeTo: .none)
-        
-        self.setFrameSize(NSSize(width: w, height: self.frame.height))
-        background.setFrameSize(NSSize(width: w, height: self.frame.height))
-        
-        self.widthAnchor.constraint(equalToConstant: w).isActive = true
-        self.heightAnchor.constraint(equalToConstant: self.frame.height).isActive = true
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    override func mouseDown(with event: NSEvent) {
-        let location = self.convert(event.locationInWindow, from: nil)
-        guard let targetIdx = self.views.firstIndex(where: { $0.hitTest(location) != nil }),
-              let window = self.window, self.views[targetIdx].identifier != nil else {
-            super.mouseDragged(with: event)
-            return
-        }
-        
-        let view = self.views[targetIdx]
-        let copy = ViewCopy(view)
-        copy.zPosition = 2
-        copy.transform = CATransform3DMakeScale(0.9, 0.9, 1)
-        
-        // hide the original view, show the copy
-        view.subviews.forEach({ $0.isHidden = true })
-        self.layer?.addSublayer(copy)
-        
-        // hide the copy view, show the original
-        defer {
-            copy.removeFromSuperlayer()
-            view.subviews.forEach({ $0.isHidden = false })
-        }
-        
-        var newIdx = -1
-        let originCenter = view.frame.midX
-        let originX = view.frame.origin.x
-        let p0 = self.convert(event.locationInWindow, from: nil).x
-        
-        window.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: 1e6, mode: .eventTracking) { event, stop in
-            guard let event = event else {
-                stop.pointee = true
-                return
-            }
-            
-            if event.type == .leftMouseDragged {
-                let p1 = self.convert(event.locationInWindow, from: nil).x
-                let diff = p1 - p0
-                
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                copy.frame.origin.x = originX + diff
-                CATransaction.commit()
-                
-                let reordered = self.views.map{
-                    (view: $0, x: $0 !== view ? $0.frame.midX : originCenter + diff)
-                }.sorted{ $0.x < $1.x }.map { $0.view }
-                
-                guard let nextIndex = reordered.firstIndex(of: view),
-                      let prevIndex = self.views.firstIndex(of: view) else {
-                    stop.pointee = true
-                    return
-                }
-                
-                if nextIndex != prevIndex {
-                    newIdx = nextIndex
-                    view.removeFromSuperviewWithoutNeedingDisplay()
-                    self.insertArrangedSubview(view, at: newIdx)
-                    self.layoutSubtreeIfNeeded()
-                    
-                    for (i, v) in self.views(in: .leading).compactMap({$0 as? ModulePreview}).enumerated() {
-                        if let m = modules.first(where: { $0.name == v.identifier?.rawValue }) {
-                            m.combinedPosition = i
-                        }
-                    }
-                }
-            } else {
-                if newIdx != -1, let view = self.views[newIdx] as? ModulePreview, let id = view.identifier?.rawValue {
-                    NotificationCenter.default.post(name: .moduleRearrange, object: nil, userInfo: ["id": id])
-                }
-                view.mouseUp(with: event)
-                stop.pointee = true
-            }
-        }
-    }
-}
-
-private class ModulePreview: NSStackView {
-    private let imageView: NSImageView
-    
-    fileprivate init(id: String, icon: NSImage?) {
-        self.imageView = NSImageView(frame: NSRect(origin: .zero, size: NSSize(width: Constants.Widget.height, height: Constants.Widget.height)))
-        
-        let size: CGSize = CGSize(width: Constants.Widget.height + (Constants.Widget.spacing * 2), height: Constants.Widget.height)
-        super.init(frame: NSRect(x: 0, y: 0, width: size.width, height: size.height))
-        
-        self.wantsLayer = true
-        self.layer?.cornerRadius = 2
-        self.layer?.borderColor = NSColor(red: 221/255, green: 221/255, blue: 221/255, alpha: 1).cgColor
-        self.layer?.borderWidth = 1
-        self.layer?.backgroundColor = NSColor.white.cgColor
-        
-        self.identifier = NSUserInterfaceItemIdentifier(rawValue: id)
-        self.setAccessibilityElement(true)
-        self.toolTip = id
-        
-        self.orientation = .vertical
-        self.distribution = .fill
-        self.alignment = .centerY
-        self.spacing = 0
-        
-        self.imageView.image = icon
-        self.imageView.contentTintColor = self.isDarkMode ? .textBackgroundColor : .textColor
-        
-        self.addArrangedSubview(self.imageView)
-        
-        self.addTrackingArea(NSTrackingArea(
-            rect: NSRect(x: 0, y: 0, width: size.width, height: size.height),
-            options: [NSTrackingArea.Options.activeAlways, NSTrackingArea.Options.mouseEnteredAndExited, NSTrackingArea.Options.activeInActiveApp],
-            owner: self,
-            userInfo: nil
-        ))
-        
-        NSLayoutConstraint.activate([
-            self.widthAnchor.constraint(equalToConstant: size.width),
-            self.heightAnchor.constraint(equalToConstant: size.height)
-        ])
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    override func updateLayer() {
-        self.imageView.contentTintColor = self.isDarkMode ? .textBackgroundColor : .textColor
-    }
-    
-    override func mouseEntered(with: NSEvent) {
-        NSCursor.pointingHand.set()
-    }
-    
-    override func mouseExited(with: NSEvent) {
-        NSCursor.arrow.set()
     }
 }

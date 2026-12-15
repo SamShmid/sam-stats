@@ -148,9 +148,9 @@ SUBPROCESS_ALLOW = {
     "Modules/Disk/readers.swift": ['let task = Process()'],
     "Modules/RAM/readers.swift": ['let task = Process()'],
     "Modules/Net/readers.swift": ['guard let output = process(', 'let output = process('],
-    # update check: unzip and copy the verified download, Gatekeeper check, relaunch, remove the old LaunchAgent
-    "Stats/ReleaseUpdates.swift": ['let unzip = Process()', 'let copy = Process()', 'let spctl = Process()', 'let relaunch = Process()', 'let launchctl = Process()'],
-    # its unit tests: build fixture zips, load and inspect a throwaway test LaunchAgent
+    # update check: unzip and copy the verified download, Gatekeeper check, relaunch
+    "Stats/ReleaseUpdates.swift": ['let unzip = Process()', 'let copy = Process()', 'let spctl = Process()', 'let relaunch = Process()'],
+    # its unit tests: build and sign fixture apps and zips
     "Tests/ReleaseUpdatesTests.swift": ['let p = Process()'],
     "Modules/Bluetooth/readers.swift": [
         'guard let res = process(path: "/usr/sbin/system_profiler", arguments: ["SPBluetoothDataType", "-json"], timeout: 10) else {',
@@ -196,8 +196,6 @@ for rel, p in files():
                     continue
             if rel == UPDATES_FILE:
                 if rule == "net-api" and UPDATES_NET.match(m.group(0)):
-                    continue
-                if rule == "removed-symbol" and lines[ln - 1].strip() == 'static let oldFolder = "Library/Application Support/Sam-stats Updater"':
                     continue
             fail(rule, "%s:%d" % (rel, ln), lines[ln - 1])
     for m in URL_LITERAL.finditer(src):
@@ -371,8 +369,8 @@ URL_FILES_ALLOW = {"README.md", "LICENSE", "Kit/lldb/LICENSE.txt", "Kit/lldb/Sna
 NET_TOOL = re.compile(r"\b(curl|wget|git\s+clone|git\s+fetch|git\s+pull|pip3?\s+install|brew\s+install|npm\s+install|gem\s+install|urllib|http\.client|notarytool|altool)\b")
 NET_TOOL_ALLOW = {"Kit/scripts/build-leveldb.py"}
 for rel, p in files():
-    # docs, CI definitions, this audit and the separate updater (updater/) are never part of the app bundle
-    if rel.startswith(("docs/", ".forgejo/", "audit/", "updater/")):
+    # docs, CI definitions and this audit are never part of the app bundle
+    if rel.startswith(("docs/", ".forgejo/", "audit/")):
         continue
     base = os.path.basename(rel)
     is_script = rel.endswith(SCRIPT_EXT) or base == "Makefile"

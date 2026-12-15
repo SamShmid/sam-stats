@@ -90,6 +90,14 @@ open class Module {
     public let portal: Portal_p?
     
     public var name: String { self.config.name }
+    public var menuBarEligible: Bool {
+        self.available && self.enabled && !self.menuBar.activeWidgets.isEmpty
+    }
+    // Hiding a module in the combined bar preserves its readers and widget choices.
+    public var menuBarHidden: Bool {
+        get { Store.shared.bool(key: "\(self.name)_menuBarHidden", defaultValue: false) }
+        set { Store.shared.set(key: "\(self.name)_menuBarHidden", value: newValue) }
+    }
     public var combinedPosition: Int {
         get { Store.shared.int(key: "\(self.name)_position", defaultValue: 0) }
         set { Store.shared.set(key: "\(self.name)_position", value: newValue) }
