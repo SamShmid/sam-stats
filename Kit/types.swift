@@ -490,3 +490,54 @@ public enum CombinedModulesWidget: String {
     
     public var isSummaryWidget: Bool { self == .bars || self == .rings || self == .dial }
 }
+
+// Widths are content widths. AppKit supplies the surrounding status-item padding.
+public struct MenuBarFit: Equatable {
+    public let count: Int
+    public let width: CGFloat
+
+    public init(widths: [CGFloat], gap: CGFloat, budget: CGFloat) {
+        var used: CGFloat = 0
+        var accepted = 0
+        for width in widths {
+            let next = used + width + (accepted == 0 ? 0 : gap)
+            guard next <= budget else { break }
+            used = next
+            accepted += 1
+        }
+        count = accepted
+        self.width = used
+    }
+
+    // A rejected layout limits the next attempt, even if space temporarily drops to zero.
+    public struct Rejection {
+        let room: CGFloat
+        let limit: CGFloat
+
+        public init(room: CGFloat, failedWidth: CGFloat) {
+            self.room = room
+            self.limit = max(0, failedWidth - 1)
+        }
+
+        public func budget(for available: CGFloat) -> CGFloat? {
+            available <= room + 2 ? min(available, limit) : nil
+        }
+    }
+
+    public static func isBarItem(_ rect: CGRect, top: CGFloat, height: CGFloat, screen: CGRect) -> Bool {
+        abs(rect.minY - top) <= 2 && abs(rect.height - height) <= 2 &&
+            rect.maxX > screen.minX && rect.minX < screen.maxX && rect.width > 0 && rect.width < screen.width
+    }
+
+    // Follow the row from the right, including adjacent items pushed under the notch.
+    // Overlapping windows (for example Control Center panels) aren't extra items.
+    public static func budget(area: CGRect, items: [CGRect], ownFrame: CGRect?, padding: CGFloat) -> CGFloat {
+        var edge = area.maxX
+        for item in items.sorted(by: { $0.maxX > $1.maxX }) {
+            guard abs(item.maxX - edge) <= 3 else { continue }
+            edge = item.minX
+        }
+        let ownWidth = ownFrame.map { $0.minX >= edge - 1 ? $0.width : 0 } ?? 0
+        return max(0, edge - area.minX + ownWidth - padding)
+    }
+}

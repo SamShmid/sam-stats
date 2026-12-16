@@ -45,6 +45,12 @@ else
     KIND="Developer ID signed (Samuel Shmidman, YDVVF4HW49). Not notarized yet: on first open macOS asks you to confirm in System Settings, Privacy and Security."
 fi
 BODY="$(printf 'Sam-stats: local-only build of Stats. Its only outbound connection is its own update check against the GitHub releases of SamShmid/sam-stats (Settings, Updates; can be turned off).\n\n%s\n\nSHA-256: %s' "$KIND" "$SUM")"
+if [ "$TAG" = "local-v3.1.2-13" ]; then
+    BODY="$(printf '%s\n\n%s\n\n%s' \
+        'Combined widgets now leave room for other menu bar items. Put your favorites first in Dashboard. If nothing fits, open Sam-stats from Applications and turn on Always show all widgets in Settings to request the full width.' \
+        'This update also fixes overlapping widgets, extra Clock spacing, battery charging power, CPU and fan readings, overlapping disk checks and storage used by stale history.' \
+        "$BODY")"
+fi
 # the GitHub copy of the release (ci-github.sh) uses the same notes
 printf '%s\n' "$BODY" > dist/release-notes.txt
 JSON="$(/usr/bin/python3 -c 'import json,sys; print(json.dumps({"tag_name": sys.argv[1], "name": sys.argv[1], "body": sys.argv[2], "prerelease": True}))' "$TAG" "$BODY")"

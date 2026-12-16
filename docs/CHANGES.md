@@ -2,6 +2,12 @@
 
 Base: exelban/stats tag `v3.1.2`, commit `fa4235cd83f19f05d9369dd10c3d2ca8ab880fc6` (first fork base: `v3.1.0`, `ed5ac2677fde44fbeee9fcff557228bc7b31a440`).
 
+## Menu bar space and selected fixes (build 13)
+
+Combined widgets yield space to other apps by default. Dashboard reports the hidden count without changing the saved layout. Settings offers an override. Space estimates use local window geometry without capturing screen contents.
+
+Seven fixes from Stats 3.1.3 and 3.1.4 address overlapping widgets, Clock width, charging power, unavailable CPU readings, fan percentages, overlapping disk reads and disk space used by stale records. The local-only updater is unchanged.
+
 ## Separate updater removed (Dec 1, 2026)
 
 Every Mac that ran the separate updater is on build 9 and the switch-over has removed it there, so the switch-over is gone too: `removeOldLaunchAgent`, its constants and its call at launch in `Stats/ReleaseUpdates.swift`, its test in `Tests/ReleaseUpdatesTests.swift`, the `updater/` folder (`README.md`, `install.sh`, `sam-stats-update`) and the audit allowances that existed only for them (the `launchctl` subprocess in `ReleaseUpdates.swift`, the old folder name, the `updater/` exclusion). The in-app update check and all its checks are unchanged.

@@ -22,6 +22,10 @@ class ApplicationSettings: NSStackView {
         get { Store.shared.bool(key: "CombinedModules", defaultValue: false) }
         set { Store.shared.set(key: "CombinedModules", value: newValue) }
     }
+    private var alwaysShowAllWidgets: Bool {
+        get { Store.shared.bool(key: "CombinedModules_alwaysShowAll", defaultValue: false) }
+        set { Store.shared.set(key: "CombinedModules_alwaysShowAll", value: newValue) }
+    }
     private var combinedModulesSpacing: String {
         get { Store.shared.string(key: "CombinedModules_spacing", defaultValue: "none") }
         set { Store.shared.set(key: "CombinedModules_spacing", value: newValue) }
@@ -145,6 +149,14 @@ class ApplicationSettings: NSStackView {
         self.combinedModulesView = PreferencesSection([
             PreferencesRow(localizedString("Combined modules"), component: self.combinedSwitch),
             PreferencesRow(localizedString("Menu bar"), component: self.combinedDisplay),
+            PreferencesRow(
+                localizedString("Always show all widgets"),
+                localizedString("This may hide other menu bar items."),
+                component: self.switchView(
+                    action: #selector(self.toggleAlwaysShowAllWidgets),
+                    state: self.alwaysShowAllWidgets
+                )
+            ),
             PreferencesRow(localizedString("Spacing"), component: self.selectView(
                 action: #selector(self.toggleCombinedModulesSpacing),
                 items: CombinedModulesSpacings,
@@ -323,10 +335,10 @@ class ApplicationSettings: NSStackView {
         let display = CombinedModulesWidget.current.rawValue
         self.combinedDisplay.select(self.combinedDisplay.itemArray.first { $0.representedObject as? String == display })
         self.combinedModulesView?.setRowVisibility(1, newState: self.combinedModulesState)
-        for row in 2...5 {
+        for row in 2...6 {
             self.combinedModulesView?.setRowVisibility(row, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets)
         }
-        self.combinedModulesView?.setRowVisibility(6, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets && self.combinedModulesAlternateDetails)
+        self.combinedModulesView?.setRowVisibility(7, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets && self.combinedModulesAlternateDetails)
     }
     
     @objc private func toggleCombinedModulesWidget(_ sender: NSPopUpButton) {
@@ -335,6 +347,11 @@ class ApplicationSettings: NSStackView {
         NotificationCenter.default.post(name: .moduleRearrange, object: nil, userInfo: nil)
     }
     
+    @objc private func toggleAlwaysShowAllWidgets(_ sender: NSSwitch) {
+        self.alwaysShowAllWidgets = sender.state == .on
+        NotificationCenter.default.post(name: .moduleRearrange, object: nil)
+    }
+
     @objc private func toggleCombinedModulesSpacing(_ sender: NSMenuItem) {
         guard let key = sender.representedObject as? String else { return }
         self.combinedModulesSpacing = key

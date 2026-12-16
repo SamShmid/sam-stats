@@ -63,3 +63,51 @@ class KitTests: XCTestCase {
         XCTAssertEqual(Units(bytes: 1_000_000_000).getReadableSpeed(unit: "KB"), "1000000.00 KB/s")
     }
 }
+
+extension KitTests {
+    func testMenuBarFit() {
+        let widths: [CGFloat] = [30, 35, 35, 35, 35, 59]
+        func fit(_ budget: CGFloat) -> MenuBarFit {
+            MenuBarFit(widths: widths, gap: 0, budget: budget)
+        }
+        XCTAssertEqual(fit(229).count, 6)
+        XCTAssertEqual(fit(228).count, 5)
+        XCTAssertEqual(fit(85).count, 2)
+        XCTAssertEqual(fit(85).width, 65)
+        XCTAssertEqual(fit(30).count, 1)
+        XCTAssertEqual(fit(29).count, 0)
+        XCTAssertEqual(fit(0).width, 0)
+        XCTAssertEqual(fit(.infinity).count, 6)
+        XCTAssertEqual(MenuBarFit(widths: [], gap: 4, budget: 0).width, 0)
+        XCTAssertEqual(MenuBarFit(widths: [90, 10], gap: 0, budget: 50).count, 0)
+        XCTAssertEqual(MenuBarFit(widths: [30, 35], gap: 7, budget: 71).count, 1)
+        XCTAssertEqual(MenuBarFit(widths: [30, 35], gap: 7, budget: 72).count, 2)
+    }
+
+    func testMenuBarFitRecovery() {
+        let rejection = MenuBarFit.Rejection(room: 100, failedWidth: 100)
+        XCTAssertEqual(rejection.budget(for: 100), 99)
+        XCTAssertEqual(rejection.budget(for: 0), 0)
+        XCTAssertEqual(rejection.budget(for: 95), 95)
+        XCTAssertNil(rejection.budget(for: 103))
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        XCTAssertFalse(MenuBarFit.isBarItem(screen, top: 0, height: 33, screen: screen))
+        XCTAssertFalse(MenuBarFit.isBarItem(CGRect(x: 0, y: 0, width: 500, height: 240), top: 0, height: 33, screen: screen))
+        XCTAssertTrue(MenuBarFit.isBarItem(CGRect(x: 900, y: 0, width: 51, height: 33), top: 0, height: 33, screen: screen))
+    }
+
+    func testMenuBarFitLeavesNeighborsInPlace() {
+        func rect(_ x: CGFloat, _ width: CGFloat) -> CGRect { CGRect(x: x, y: 0, width: width, height: 33) }
+        let area = rect(850, 662)
+        let own = rect(963, 245)
+        let right = rect(1208, 306)
+        let left = rect(912, 51)
+        func budget(_ items: [CGRect], _ frame: CGRect?) -> CGFloat {
+            MenuBarFit.budget(area: area, items: items, ownFrame: frame, padding: 16)
+        }
+        XCTAssertEqual(budget([left, right, own, rect(1258, 254)], own), 291)
+        XCTAssertEqual(budget([right, own, left, rect(706, 206)], own), 85)
+        XCTAssertEqual(budget([right, rect(951, 257)], nil), 85)
+        XCTAssertEqual(budget([right, rect(840, 368)], nil), 0)
+    }
+}

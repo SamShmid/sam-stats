@@ -39,4 +39,12 @@ xcrun swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" -swift-version 5 \
     "$ROOT/Tests/Bluetooth.swift" "$ROOT/Tests/Disk.swift" "$ROOT/Tests/Kit.swift" "$ROOT/Tests/RAM.swift" \
     "$ROOT/Stats/ReleaseUpdates.swift" "$ROOT/Tests/ReleaseUpdatesTests.swift" "$OUT/main.swift" \
     -o "$OUT/unit-tests"
-"$OUT/unit-tests"
+# Keep the XCTest transcript with the build products and repeat failures at
+# the end of the job log. Preserve the executable's exit status.
+status=0
+"$OUT/unit-tests" > "$OUT/results.log" 2>&1 || status=$?
+cat "$OUT/results.log"
+if [ "$status" -ne 0 ]; then
+    grep -E 'error:|^Test Case .* failed' "$OUT/results.log" >&2 || true
+fi
+exit "$status"

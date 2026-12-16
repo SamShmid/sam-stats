@@ -4,7 +4,7 @@ A macOS menu bar system monitor. It is a fork of [exelban/stats](https://github.
 
 All the credit for the app goes to exelban and the Stats contributors. This fork also adds a menu bar editor to the Dashboard. It is not affiliated with or endorsed by the upstream author, so please do not report problems with this fork upstream.
 
-Current base: upstream Stats 3.1.2.
+Current base: upstream Stats 3.1.2 with selected fixes from 3.1.3 and 3.1.4.
 
 ## Install
 
@@ -30,6 +30,10 @@ codesign --verify --deep --strict Sam-stats.app && spctl -a -t exec -vv Sam-stat
 Open Dashboard and click Edit. Drag modules into order, or select a module and use the arrows. Minus hides a module while keeping its readers active. Plus restores it. Disabled modules and modules with no active widgets stay out of the editor. Click Done to save or Cancel to discard the edit.
 
 Saving a new layout groups separate menu bar items into one. Reordering an existing summary chart keeps the chart. Hiding modules from a summary switches the display to individual widgets in the group.
+
+In combined widget mode, Sam-stats shows as many widgets as fit, starting from the left of your Dashboard layout. Move your most important widgets to the front. When space runs out, Dashboard shows how many widgets are temporarily hidden. They return automatically as space opens up.
+
+To request the full width even when other menu bar items may disappear, turn on **Settings > Combined modules > Always show all widgets**. macOS decides which items stay visible. If no widgets fit, open Sam-stats from Applications to return to the settings window.
 
 ### Permissions and prompts
 

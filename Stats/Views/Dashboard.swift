@@ -321,6 +321,7 @@ private struct MenuLayout {
     let paused = Store.shared.bool(key: "pause", defaultValue: false)
     let combined = Store.shared.bool(key: "CombinedModules", defaultValue: false)
     let display = CombinedModulesWidget.current
+    let hiddenForSpace = MenuBarSpace.hiddenCount
 
     init() {
         let ordered = modules.filter { $0.menuBarEligible }.sorted { $0.combinedPosition < $1.combinedPosition }
@@ -360,7 +361,7 @@ private struct MenuBarEditor: View {
     @State private var selection: String?
     @GestureState private var drag: (index: Int, offset: CGFloat)?
     private let changes = Publishers.MergeMany(
-        [Notification.Name.toggleModule, .toggleWidget, .toggleOneView, .moduleRearrange, .pause, .widgetRearrange]
+        [Notification.Name.toggleModule, .toggleWidget, .toggleOneView, .moduleRearrange, .pause, .widgetRearrange, MenuBarSpace.changed]
             .map { NotificationCenter.default.publisher(for: $0) }
     )
 
@@ -397,6 +398,13 @@ private struct MenuBarEditor: View {
                     GeometryReader { geometry in
                         strip(width: min(90, geometry.size.width / CGFloat(max(visible.count, 1))))
                     }.frame(height: 58)
+                    if draft == nil && layout.combined && layout.display == .widgets && layout.hiddenForSpace > 0 {
+                        let count = layout.hiddenForSpace
+                        Text(count == 1 ? "1 widget hidden until there’s room in the menu bar." :
+                                "\(count) widgets hidden until there’s room in the menu bar.")
+                            .font(.caption).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if draft != nil && !hidden.isEmpty {
                     Divider()

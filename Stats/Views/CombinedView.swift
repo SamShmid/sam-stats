@@ -12,6 +12,15 @@
 import Cocoa
 import Kit
 
+enum MenuBarSpace {
+    static let changed = Notification.Name("SamStatsMenuBarSpaceChanged")
+    static var hiddenCount = 0 {
+        didSet {
+            if hiddenCount != oldValue { NotificationCenter.default.post(name: changed, object: nil) }
+        }
+    }
+}
+
 internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     private var menuBarItem: NSStatusItem? = nil
     private var view: NSView = NSView(frame: NSRect(x: 0, y: 0, width: 0, height: Constants.Widget.height))
@@ -19,6 +28,17 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     private var clickMonitor: Any? = nil
     private let summary: CombinedSummaryWidget = CombinedSummaryWidget()
     
+    private var budget: CGFloat?
+    private var proposedGrowth: CGFloat?
+    private var rejection: MenuBarFit.Rejection?
+    private var pendingFit: DispatchWorkItem?
+    private var fitTimer: Timer?
+    private var displayed: [Module] = []
+    private var alwaysShowAll: Bool {
+        Store.shared.bool(key: "CombinedModules_alwaysShowAll", defaultValue: false)
+    }
+    private weak var observedWindow: NSWindow?
+
     private var status: Bool {
         Store.shared.bool(key: "CombinedModules", defaultValue: false) && !Store.shared.bool(key: "pause", defaultValue: false)
     }
@@ -68,6 +88,10 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
             }
         }
         
+        NotificationCenter.default.addObserver(self, selector: #selector(self.screenChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(activeAppChanged),
+                                                          name: NSWorkspace.didActivateApplicationNotification, object: nil)
         if self.status {
             self.enable()
         }
@@ -86,9 +110,9 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         if let monitor = self.clickMonitor {
             NSEvent.removeMonitor(monitor)
         }
-        NotificationCenter.default.removeObserver(self, name: .toggleOneView, object: nil)
-        NotificationCenter.default.removeObserver(self, name: .pause, object: nil)
-        NotificationCenter.default.removeObserver(self, name: .moduleRearrange, object: nil)
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        fitTimer?.invalidate()
     }
     
     public func enable() {
@@ -97,6 +121,7 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         self.menuBarItem = NSStatusBar.system.statusItem(withLength: 0)
         DispatchQueue.main.async(execute: {
             self.menuBarItem?.autosaveName = "CombinedModules"
+            self.observeWindow(self.menuBarItem?.button?.window)
         })
         self.menuBarItem?.button?.addSubview(self.view)
         self.menuBarItem?.button?.image = NSImage()
@@ -112,6 +137,8 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     }
     
     public func disable() {
+        self.resetFit()
+        self.observeWindow(nil)
         self.popup?.setIsVisible(false)
         if let item = self.menuBarItem {
             NSStatusBar.system.removeStatusItem(item)
@@ -119,12 +146,142 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         self.menuBarItem = nil
     }
     
+    private func resetFit() {
+        pendingFit?.cancel()
+        pendingFit = nil
+        fitTimer?.invalidate()
+        fitTimer = nil
+        budget = nil
+        proposedGrowth = nil
+        rejection = nil
+        displayed = []
+        MenuBarSpace.hiddenCount = 0
+    }
+
+    private func observeWindow(_ window: NSWindow?) {
+        guard observedWindow !== window else { return }
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification,
+                     NSWindow.didChangeOcclusionStateNotification, NSWindow.didChangeScreenNotification] {
+            if let old = observedWindow {
+                NotificationCenter.default.removeObserver(self, name: name, object: old)
+            }
+            if let window {
+                let action = name == NSWindow.didChangeScreenNotification ? #selector(screenChanged) : #selector(scheduleFit)
+                NotificationCenter.default.addObserver(self, selector: action, name: name, object: window)
+            }
+        }
+        observedWindow = window
+    }
+
+    @objc private func activeAppChanged() {
+        if observedWindow?.screen?.auxiliaryTopRightArea == nil { screenChanged() }
+    }
+
+    @objc private func screenChanged() {
+        rejection = nil
+        scheduleFit()
+    }
+
+    // Wait for Control Center to place the status item. Its frame can change several
+    // times during one resize, and NSStatusItem.isVisible stays true under the notch.
+    @objc private func scheduleFit() {
+        guard pendingFit == nil, status, !alwaysShowAll, CombinedModulesWidget.current == .widgets else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.pendingFit = nil
+            self?.checkPlacement()
+        }
+        pendingFit = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
+
+    private func checkPlacement() {
+        guard status, !alwaysShowAll, CombinedModulesWidget.current == .widgets,
+              let item = menuBarItem, let primary = NSScreen.screens.first else { return }
+        let window = item.button?.window
+        let screen = item.isVisible ? window?.screen ?? primary : primary
+        let area = screen.auxiliaryTopRightArea ?? screen.frame
+        let top = primary.frame.maxY - screen.frame.maxY
+        let height = screen.auxiliaryTopRightArea?.height ??
+            max(NSStatusBar.system.thickness, screen.frame.maxY - screen.visibleFrame.maxY)
+        let layer = Int(CGWindowLevelForKey(.statusWindow))
+        // Window geometry only. No screenshots, titles or Accessibility access.
+        let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] ?? []
+        var leftmost = area.maxX
+        var hiddenEdges = [CGFloat]()
+        let frames = windows.compactMap { info -> CGRect? in
+            guard info[kCGWindowLayer as String] as? Int == layer,
+                  let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  MenuBarFit.isBarItem(rect, top: top, height: height, screen: screen.frame) else { return nil }
+            if info[kCGWindowIsOnscreen as String] as? Bool == true {
+                leftmost = min(leftmost, rect.minX)
+            } else {
+                hiddenEdges.append(rect.maxX)
+            }
+            return rect
+        }
+        // Keep the last measurement while the menu bar is hidden. If this OS
+        // supplies no row geometry, start with just the highest priority module.
+        guard !frames.isEmpty else {
+            if budget == nil, let width = visibleModules.first?.menuBar.view.frame.width, width > 0 {
+                budget = width
+                recalculate()
+            }
+            return
+        }
+        let own = item.isVisible ? window?.frame : nil
+        if let own, !own.intersects(screen.frame) { return }
+        let padding = own.map { max(0, $0.width - item.length) } ?? 16
+        let contiguous = MenuBarFit.budget(area: area, items: frames, ownFrame: own, padding: padding)
+        let room = min(contiguous, max(0, leftmost - area.minX + (own?.width ?? 0) - padding))
+        // Control Center animates neighbors independently. Never grow on a transient gap.
+        if room > (budget ?? 0), proposedGrowth != room {
+            proposedGrowth = room
+            scheduleFit()
+            return
+        }
+        proposedGrowth = nil
+        // On screens without a notch the foreground app's menus can also limit space.
+        // Remember a rejected width to avoid repeatedly growing and shrinking.
+        var next = room
+        let neighborHidden = hiddenEdges.contains { abs($0 - leftmost) <= 1 }
+        if let frame = own, let window, frame.intersects(screen.frame),
+           item.length > 0, neighborHidden || (screen.visibleFrame.maxY < screen.frame.maxY && !window.occlusionState.contains(.visible)) {
+            rejection = MenuBarFit.Rejection(room: room, failedWidth: item.length)
+        }
+        if let cap = rejection?.budget(for: room) {
+            next = cap
+        } else {
+            rejection = nil
+        }
+        guard budget != next else { return }
+        budget = next
+        recalculate()
+    }
+
+    private func showItem() {
+        guard let item = menuBarItem, !item.isVisible else { return }
+        item.autosaveName = "CombinedModules"
+        item.isVisible = true
+    }
+
     private func recalculate() {
         guard self.status, self.menuBarItem != nil else { return }
         self.view.subviews.forEach({ $0.removeFromSuperview() })
         self.menuBarItem?.button?.toolTip = localizedString("Combined modules")
         self.menuBarItem?.button?.setAccessibilityLabel(localizedString("Combined modules"))
         
+        if CombinedModulesWidget.current != .widgets || alwaysShowAll {
+            resetFit()
+            showItem()
+        } else if fitTimer == nil {
+            // Items to our left can change without moving our own window.
+            let timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+                self?.scheduleFit()
+            }
+            timer.tolerance = 0.5
+            fitTimer = timer
+        }
         if CombinedModulesWidget.current.isSummaryWidget {
             self.updateSummary()
             return
@@ -137,8 +294,13 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
             return
         }
         
+        let candidates = visibleModules
+        let gap = separator ? 2 * spacing + 3 : spacing
+        let fit = MenuBarFit(widths: candidates.map { $0.menuBar.view.frame.width }, gap: gap, budget: alwaysShowAll ? .infinity : (budget ?? 0))
+        displayed = Array(candidates.prefix(fit.count))
+        MenuBarSpace.hiddenCount = budget == nil ? 0 : candidates.count - displayed.count
         var w: CGFloat = 0
-        self.visibleModules.enumerated().forEach { (i, m) in
+        displayed.enumerated().forEach { (i, m) in
             if i != 0 {
                 w += self.spacing
                 if self.separator {
@@ -150,8 +312,16 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
             m.menuBar.view.setFrameOrigin(NSPoint(x: w, y: 0))
             w += m.menuBar.view.frame.width
         }
-        self.view.setFrameSize(NSSize(width: w, height: self.view.frame.height))
-        self.menuBarItem?.length = w
+        // Detach the autosave name so temporary hiding never saves a user preference.
+        if fit.width == 0 && budget != nil && menuBarItem?.isVisible == true {
+            menuBarItem?.autosaveName = nil
+            menuBarItem?.isVisible = false
+        }
+        view.setFrameSize(NSSize(width: fit.width, height: view.frame.height))
+        if menuBarItem?.length != fit.width { menuBarItem?.length = fit.width }
+        if fit.width > 0 { showItem() }
+        observeWindow(menuBarItem?.button?.window)
+        scheduleFit()
     }
     
     private func updateSummary() {
@@ -220,8 +390,7 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     private func openModulePopup() {
         guard let window = self.menuBarItem?.button?.window else { return }
         let location = self.view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
-        let visibleModules = self.visibleModules
-        guard let module = visibleModules.last(where: { $0.menuBar.view.frame.minX <= location.x }) ?? visibleModules.first else { return }
+        guard let module = displayed.last(where: { $0.menuBar.view.frame.minX <= location.x }) ?? displayed.first else { return }
         
         var userInfo: [String: Any] = [
             "module": module.name,

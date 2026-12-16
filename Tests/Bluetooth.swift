@@ -93,8 +93,11 @@ class BluetoothTests: XCTestCase {
         for addresses in transitions {
             let list = addresses.map({ self.device(address: $0, name: $0) })
             popup.batteryCallback(list)
-            // the callback stores the value on the main queue; let it run, then replay as on appear
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            // The callback enqueues the cache update on the main queue. Wait for
+            // that work in FIFO order before replaying, even on a busy runner.
+            let cached = expectation(description: "Bluetooth popup cache updated")
+            DispatchQueue.main.async { cached.fulfill() }
+            wait(for: [cached], timeout: 10)
             popup.appear()
             settings.setList(list)
             notifications.callback(list)

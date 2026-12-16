@@ -30,7 +30,7 @@ test:
 	sh scripts/run-unit-tests.sh
 
 build:
-	xcodebuild -project Stats.xcodeproj -scheme $(APP) -configuration Release \
+	xcodebuild -quiet -project Stats.xcodeproj -scheme $(APP) -configuration Release \
 		-derivedDataPath "$(BUILD_PATH)" CODE_SIGNING_ALLOWED=NO \
 		'OTHER_SWIFT_FLAGS=$$(inherited) -enable-upcoming-feature ConciseMagicFile' \
 		DEPLOYMENT_POSTPROCESSING=YES STRIP_INSTALLED_PRODUCT=YES STRIP_STYLE=debugging \
