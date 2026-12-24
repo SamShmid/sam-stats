@@ -197,6 +197,7 @@ class SettingsWindow: NSWindow, NSWindowDelegate, NSToolbarDelegate {
     }
     
     internal func open(module: String? = nil) {
+        if self.isMiniaturized { self.deminiaturize(nil) }
         if !self.isVisible {
             self.setIsVisible(true)
         }

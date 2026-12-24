@@ -2,6 +2,10 @@
 
 Base: exelban/stats tag `v3.1.2`, commit `fa4235cd83f19f05d9369dd10c3d2ca8ab880fc6` (first fork base: `v3.1.0`, `ed5ac2677fde44fbeee9fcff557228bc7b31a440`).
 
+## Dock opening (build 16)
+
+Opening Sam-stats from the Dock brings the dashboard or your current settings back to the front, including immediately after launch and when minimized.
+
 ## Menu bar spacing and crowded menu bars (build 15)
 
 Combined widgets have a fixed four-point gap, including on each side of a separator. The spacing picker is gone and earlier spacing preferences are ignored.

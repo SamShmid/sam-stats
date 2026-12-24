@@ -42,13 +42,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     internal var combinedView: CombinedView = CombinedView()
     internal var modulesMounted: Bool = false
     
-    internal var clickInNotification: Bool = false
-    
     internal var pauseState: Bool {
         Store.shared.bool(key: "pause", defaultValue: false)
     }
     
-    private var startTS: Date?
     private var launchStart: Date?
     
     static func main() {
@@ -90,7 +87,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         self.applicationMenu()
 
         info("Stats started in \((startingPoint.timeIntervalSinceNow * -1).rounded(toPlaces: 4)) seconds")
-        self.startTS = Date()
     }
     
     // The application menu, shown while the Settings window is in front:
@@ -131,23 +127,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         NotificationCenter.default.removeObserver(self)
     }
     
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if self.clickInNotification {
-            self.clickInNotification = false
-            return true
+    // AppKit requests an untitled window on an ordinary manual launch.
+    func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        guard event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue != keyAELaunchedAsLogInItem,
+              event?.paramDescriptor(forKeyword: keyAELaunchedAsLogInItem) == nil,
+              !CommandLine.arguments.contains("--background") else { return false }
+        // The initial open event can arrive before applicationDidFinishLaunching.
+        DispatchQueue.main.async {
+            if self.modulesMounted { self.ensureSettingsWindow().open() }
         }
-        guard let startTS = self.startTS, Date().timeIntervalSince(startTS) > 2 else { return false }
-        
-        let window = self.ensureSettingsWindow()
-        if flag {
-            window.makeKeyAndOrderFront(self)
-        } else {
-            window.setIsVisible(true)
-        }
-        
         return true
     }
-    
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if self.modulesMounted {
+            self.ensureSettingsWindow().open()
+        } else {
+            self.setupWindow?.show()
+        }
+        return false
+    }
+
     @objc private func handleToggleSettings(_ notification: Notification) {
         let module = notification.userInfo?["module"] as? String
         self.ensureSettingsWindow().open(module: module)
@@ -183,7 +184,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        self.clickInNotification = true
         completionHandler()
     }
 }

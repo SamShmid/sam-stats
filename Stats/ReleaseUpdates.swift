@@ -349,7 +349,7 @@ internal final class ReleaseUpdates: NSObject, URLSessionTaskDelegate {
                         self.finished?("installed")
                         return relaunch(self.bundleURL)
                     }
-                    self.relaunchApp()
+                    self.relaunchApp(silent: silent)
                 }
             }
         }
@@ -512,10 +512,12 @@ internal final class ReleaseUpdates: NSObject, URLSessionTaskDelegate {
     }
 
     // reopen the new copy once this process has quit
-    private func relaunchApp() {
+    private func relaunchApp(silent: Bool) {
         let relaunch = Process()
         relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
-        relaunch.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"", "sh", "\(getpid())", self.bundleURL.path]
+        let options = silent ? " -g" : ""
+        let arguments = silent ? " --args --background" : ""
+        relaunch.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open\(options) \"$2\"\(arguments)", "sh", "\(getpid())", self.bundleURL.path]
         try? relaunch.run()
         NSApp.terminate(nil)
     }

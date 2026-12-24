@@ -51,6 +51,11 @@ if [ "$TAG" = "local-v3.1.2-15" ]; then
         'Combined widgets now have consistent spacing automatically. Fixes a bug that could hide the entire group on crowded menu bars. Turn off Always show all widgets and put your most important widget first in Dashboard. Sam-stats keeps that widget in the bar and brings the others back as space opens up.' \
         "$BODY")"
 fi
+if [ "$TAG" = "local-v3.1.2-16" ]; then
+    BODY="$(printf '%s\n\n%s' \
+        'Clicking Sam-stats in the Dock brings the dashboard or your current settings to the front, even right after launch or when minimized.' \
+        "$BODY")"
+fi
 # the GitHub copy of the release (ci-github.sh) uses the same notes
 printf '%s\n' "$BODY" > dist/release-notes.txt
 JSON="$(/usr/bin/python3 -c 'import json,sys; print(json.dumps({"tag_name": sys.argv[1], "name": sys.argv[1], "body": sys.argv[2], "prerelease": True}))' "$TAG" "$BODY")"

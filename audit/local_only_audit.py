@@ -163,7 +163,7 @@ TOOL_ALLOW = {"/bin/sh", "/bin/ps", "/bin/bash", "/usr/bin/top", "/usr/bin/pmset
               "/usr/sbin/diskutil", "/usr/sbin/system_profiler", "/bin/launchctl", "/usr/bin/ditto", "/usr/sbin/spctl", "/usr/sbin/smartctl", "/usr/local/bin/smartctl", "/opt/homebrew/bin/smartctl"}
 OPEN = re.compile(r"\bNSWorkspace\.shared\.open\w*\s*\(|\bopenURL\b|\bLSOpen\w*\s*\(")
 OPEN_ALLOW = {
-    "LaunchAtLogin/main.swift": ['NSWorkspace.shared.openApplication(at: NSURL.fileURL(withPath: mainPath), configuration: NSWorkspace.OpenConfiguration(), completionHandler: { _, _ in'],
+    "LaunchAtLogin/main.swift": ['NSWorkspace.shared.openApplication(at: NSURL.fileURL(withPath: mainPath), configuration: configuration, completionHandler: { _, _ in'],
     "Kit/module/popup.swift": ['NSWorkspace.shared.open([], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())'],
     "Modules/Disk/preview.swift": ['NSWorkspace.shared.open([uri], withApplicationAt: finder, configuration: NSWorkspace.OpenConfiguration())'],
     "Modules/Disk/popup.swift": ['NSWorkspace.shared.open([uri], withApplicationAt: finder, configuration: NSWorkspace.OpenConfiguration())'],

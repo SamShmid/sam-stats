@@ -14,6 +14,10 @@
 - `.forgejo/workflows/build.yml`: audit, sensor tests and an unsigned build on every push to `local-only`.
 - Public copy: GitHub `SamShmid/sam-stats`. It gets a cleaned copy of the source and the same releases. Nothing is ever pushed there by hand after the first import.
 
+## Dock smoke check
+
+Before signing, use the built app in a disposable Mac account with setup completed and widgets active. Pin that copy. Check that a single Dock click opens the dashboard from a stopped app. Close the window, switch to another app, then click the pin. The window must be frontmost. Repeat immediately after launch and with the window minimized. Repeated clicks must leave one process and one settings window. Check that login still starts the widgets quietly. Repeat with the signed archive before replacing an installed version.
+
 ## A release, step by step
 
 Raise the version if needed and merge to `local-only`. Pick the build number: it must be higher than the last one (the app's update check compares it). Then, for build `N` of commit `C`:
