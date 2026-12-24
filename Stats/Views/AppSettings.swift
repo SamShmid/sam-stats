@@ -26,10 +26,6 @@ class ApplicationSettings: NSStackView {
         get { Store.shared.bool(key: "CombinedModules_alwaysShowAll", defaultValue: false) }
         set { Store.shared.set(key: "CombinedModules_alwaysShowAll", value: newValue) }
     }
-    private var combinedModulesSpacing: String {
-        get { Store.shared.string(key: "CombinedModules_spacing", defaultValue: "none") }
-        set { Store.shared.set(key: "CombinedModules_spacing", value: newValue) }
-    }
     private var combinedModulesSeparator: Bool {
         get { Store.shared.bool(key: "CombinedModules_separator", defaultValue: false) }
         set { Store.shared.set(key: "CombinedModules_separator", value: newValue) }
@@ -157,11 +153,6 @@ class ApplicationSettings: NSStackView {
                     state: self.alwaysShowAllWidgets
                 )
             ),
-            PreferencesRow(localizedString("Spacing"), component: self.selectView(
-                action: #selector(self.toggleCombinedModulesSpacing),
-                items: CombinedModulesSpacings,
-                selected: self.combinedModulesSpacing
-            )),
             PreferencesRow(localizedString("Separator"), component: self.switchView(
                 action: #selector(self.toggleCombinedModulesSeparator),
                 state: self.combinedModulesSeparator
@@ -335,10 +326,10 @@ class ApplicationSettings: NSStackView {
         let display = CombinedModulesWidget.current.rawValue
         self.combinedDisplay.select(self.combinedDisplay.itemArray.first { $0.representedObject as? String == display })
         self.combinedModulesView?.setRowVisibility(1, newState: self.combinedModulesState)
-        for row in 2...6 {
+        for row in 2...5 {
             self.combinedModulesView?.setRowVisibility(row, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets)
         }
-        self.combinedModulesView?.setRowVisibility(7, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets && self.combinedModulesAlternateDetails)
+        self.combinedModulesView?.setRowVisibility(6, newState: self.combinedModulesState && CombinedModulesWidget.current == .widgets && self.combinedModulesAlternateDetails)
     }
     
     @objc private func toggleCombinedModulesWidget(_ sender: NSPopUpButton) {
@@ -352,12 +343,6 @@ class ApplicationSettings: NSStackView {
         NotificationCenter.default.post(name: .moduleRearrange, object: nil)
     }
 
-    @objc private func toggleCombinedModulesSpacing(_ sender: NSMenuItem) {
-        guard let key = sender.representedObject as? String else { return }
-        self.combinedModulesSpacing = key
-        NotificationCenter.default.post(name: .moduleRearrange, object: nil, userInfo: nil)
-    }
-    
     @objc private func toggleCombinedModulesSeparator(_ sender: NSButton) {
         self.combinedModulesSeparator = sender.state == NSControl.StateValue.on
         NotificationCenter.default.post(name: .moduleRearrange, object: nil, userInfo: nil)

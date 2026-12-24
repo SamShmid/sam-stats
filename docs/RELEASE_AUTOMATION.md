@@ -9,24 +9,27 @@
 ## Where things run
 
 - Source of truth: the Forgejo repository (`local-only` branch). Changes land there through pull requests.
-- Builds and releases: `.forgejo/workflows/release.yml`, on Sam's Mac runner (label `macos`, registered to this repository only). It runs inside Sam's logged-in session, so `codesign` uses the Developer ID identity in his login keychain and `notarytool` uses the keychain profile `stats-notary`. No certificate or Apple key is stored as a secret.
+- Signing: the shared signing service, Forgejo repository `apple-release` (see its README, "A Mac app"). It builds a commit of `local-only` unsigned on Sam's Mac, then on the signing server signs it with Developer ID, notarizes it with Apple, staples the ticket and leaves `apple-sign/outgoing/samstats-<full commit id>.zip` there. Sam approves each release once. No certificate or Apple key is on the Mac or stored as a secret here.
+- Publishing: `.forgejo/workflows/release.yml`, on Sam's Mac runner (label `macos`, registered to this repository only). It fetches that zip over ssh (`scp` as the logged-in user, host in `.forgejo/private/sign-host`), checks it and publishes it. It signs nothing and uses no keychain.
 - `.forgejo/workflows/build.yml`: audit, sensor tests and an unsigned build on every push to `local-only`.
 - Public copy: GitHub `SamShmid/sam-stats`. It gets a cleaned copy of the source and the same releases. Nothing is ever pushed there by hand after the first import.
 
 ## A release, step by step
 
-Push a tag `local-v<version>-<build>`, for example `local-v3.1.2-8` (the build number must be higher than the last one; the app's update check compares it).
+Raise the version if needed and merge to `local-only`. Pick the build number: it must be higher than the last one (the app's update check compares it). Then, for build `N` of commit `C`:
 
-1. Checkout of that commit (plain git, no marketplace actions).
-2. `make audit test-smc build`.
-3. `ci-github.sh <tag> --check`: builds the public source tree (the commit minus `.forgejo/private/`) and scans it with `scripts/public-scan.py` and `gitleaks`. If anything is found, the release stops here and nothing is published anywhere.
-4. Stamp the build number into the app (`SamStatsBuild`), sign with Developer ID, verify the bundle, zip.
-5. `ci-github.sh <tag> --check-zip`: unpacks the zip and scans every file in it the same way (the Makefile keeps build paths out of the binaries: `#file` is `Module/File.swift` and debug symbols are stripped, they stay in the dSYMs). A finding stops the release.
-6. Notarize and staple.
-7. `ci-publish.sh`: Forgejo release with the zip; its notes carry the SHA-256 (also written to `dist/release-notes.txt`).
-8. `ci-github.sh <tag>`: scans again (tree, zip, notes, commit message), pushes the public tree as one commit on GitHub `main` plus the same tag, creates the GitHub release as a draft with the same notes, uploads the zip and a `SHA256SUMS` file, then publishes it as the latest release. The app's update check sees it only after both files are there.
+1. In a clone of `apple-release`: `SAMSTATS_BUILD=N ./send.sh samstats C` (without `C` it takes the newest commit of `local-only`). It runs `make audit test-smc build stamp verify` on that commit, unsigned, with build number `N` stamped into the app (`SamStatsBuild`), sends it to the signing server and prints a release line.
+2. Sam approves that release line. On the signing server it signs every piece with Developer ID, notarizes, staples and writes the zip to `apple-sign/outgoing/`. Wait until its log says Stapled.
+3. Push the tag `local-v<version>-N` on commit `C`, for example `local-v3.1.2-14`. That starts the release job:
+   1. Checkout of that commit (plain git, no marketplace actions).
+   2. `make audit test-smc`.
+   3. `ci-github.sh <tag> --check`: builds the public source tree (the commit minus `.forgejo/private/`) and scans it with `scripts/public-scan.py` and `gitleaks`. If anything is found, the release stops here and nothing is published anywhere.
+   4. `ci-fetch-signed.sh <tag> <commit>`: fetches `samstats-<commit>.zip`, unpacks it and checks the bundle id, that `CFBundleShortVersionString` is the tag's version and `SamStatsBuild` its build number, team `YDVVF4HW49`, `codesign --verify --deep --strict` with the update check's own signature requirement, `spctl` reporting `source=Notarized Developer ID`, `xcrun stapler validate` and `scripts/verify-bundle.sh`. It then copies the zip unchanged to `dist/Sam-stats-<version>.zip`, so its SHA-256 is the one in the signing log. If the zip is missing, the job fails and says to run `send.sh` and the release line first.
+   5. `ci-github.sh <tag> --check-zip`: unpacks the zip and scans every file in it the same way (the Makefile keeps build paths out of the binaries: `#file` is `Module/File.swift` and debug symbols are stripped, they stay in the dSYMs). A finding stops the release.
+   6. `ci-publish.sh`: Forgejo release with the zip; its notes carry the SHA-256 (also written to `dist/release-notes.txt`).
+   7. `ci-github.sh <tag>`: scans again (tree, zip, notes, commit message), pushes the public tree as one commit on GitHub `main` plus the same tag, creates the GitHub release as a draft with the same notes, uploads the zip and a `SHA256SUMS` file, then publishes it as the latest release. The app's update check sees it only after both files are there.
 
-Re-running a release job is safe: `ci-publish.sh` keeps an existing Forgejo release and downloads its zip in place of the one just rebuilt, and `ci-github.sh` keeps a tag already on GitHub if it holds the same source, reuses an existing (draft) release whose notes carry the same SHA-256, and uploads only missing files.
+Re-running a release job is safe: `ci-publish.sh` keeps an existing Forgejo release and downloads its zip in place of the one just fetched, and `ci-github.sh` keeps a tag already on GitHub if it holds the same source, reuses an existing (draft) release whose notes carry the same SHA-256, and uploads only missing files.
 
 ## What never goes to GitHub
 

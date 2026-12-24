@@ -75,13 +75,28 @@ extension KitTests {
         XCTAssertEqual(fit(85).count, 2)
         XCTAssertEqual(fit(85).width, 65)
         XCTAssertEqual(fit(30).count, 1)
-        XCTAssertEqual(fit(29).count, 0)
-        XCTAssertEqual(fit(0).width, 0)
+        XCTAssertEqual(fit(29).count, 1)
+        XCTAssertEqual(fit(0).width, 30)
         XCTAssertEqual(fit(.infinity).count, 6)
         XCTAssertEqual(MenuBarFit(widths: [], gap: 4, budget: 0).width, 0)
-        XCTAssertEqual(MenuBarFit(widths: [90, 10], gap: 0, budget: 50).count, 0)
+        XCTAssertEqual(MenuBarFit(widths: [90, 10], gap: 0, budget: 50).count, 1)
         XCTAssertEqual(MenuBarFit(widths: [30, 35], gap: 7, budget: 71).count, 1)
         XCTAssertEqual(MenuBarFit(widths: [30, 35], gap: 7, budget: 72).count, 2)
+    }
+
+    func testCrowdedMenuBarKeepsFirstWidgetAndRecovers() {
+        let widths: [CGFloat] = [30, 35, 35, 40, 49, 40]
+        let area = CGRect(x: 850, y: 0, width: 662, height: 33)
+        func fit(leftEdge: CGFloat) -> MenuBarFit {
+            let row = CGRect(x: leftEdge, y: 0, width: 1514 - leftEdge, height: 33)
+            let room = MenuBarFit.budget(area: area, items: [row], ownFrame: nil, padding: 16)
+            return MenuBarFit(widths: widths, gap: 0, budget: room)
+        }
+        XCTAssertEqual(fit(leftEdge: 853).width, 30)
+        XCTAssertEqual(fit(leftEdge: 919).count, 1)
+        XCTAssertEqual(fit(leftEdge: 966).count, 3)
+        XCTAssertEqual(fit(leftEdge: 1098).count, 6)
+        XCTAssertEqual(fit(leftEdge: 919).count, 1)
     }
 
     func testMenuBarFitRecovery() {

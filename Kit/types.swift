@@ -66,18 +66,6 @@ public let TemperatureUnits: [KeyValue_t] = [
     KeyValue_t(key: "fahrenheit", value: "Fahrenheit", additional: UnitTemperature.fahrenheit)
 ]
 
-public let CombinedModulesSpacings: [KeyValue_t] = [
-    KeyValue_t(key: "none", value: "None"),
-    KeyValue_t(key: "1", value: "1", additional: 1),
-    KeyValue_t(key: "2", value: "2", additional: 2),
-    KeyValue_t(key: "3", value: "3", additional: 3),
-    KeyValue_t(key: "4", value: "4", additional: 4),
-    KeyValue_t(key: "5", value: "5", additional: 5),
-    KeyValue_t(key: "6", value: "6", additional: 6),
-    KeyValue_t(key: "7", value: "7", additional: 7),
-    KeyValue_t(key: "8", value: "8", additional: 8)
-]
-
 public enum DataSizeBase: String {
     case bit
     case byte
@@ -496,7 +484,10 @@ public struct MenuBarFit: Equatable {
     public let count: Int
     public let width: CGFloat
 
+    // macOS can report no free space while our item is hidden. Keep the
+    // first module attached so the bar can place it and report its real frame.
     public init(widths: [CGFloat], gap: CGFloat, budget: CGFloat) {
+        let budget = max(budget, widths.first ?? 0)
         var used: CGFloat = 0
         var accepted = 0
         for width in widths {
@@ -529,7 +520,7 @@ public struct MenuBarFit: Equatable {
             rect.maxX > screen.minX && rect.minX < screen.maxX && rect.width > 0 && rect.width < screen.width
     }
 
-    // Follow the row from the right, including adjacent items pushed under the notch.
+    // Follow the visible row from the right. Hidden items do not reserve space.
     // Overlapping windows (for example Control Center panels) aren't extra items.
     public static func budget(area: CGRect, items: [CGRect], ownFrame: CGRect?, padding: CGFloat) -> CGFloat {
         var edge = area.maxX

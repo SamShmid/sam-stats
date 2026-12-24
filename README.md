@@ -31,9 +31,9 @@ Open Dashboard and click Edit. Drag modules into order, or select a module and u
 
 Saving a new layout groups separate menu bar items into one. Reordering an existing summary chart keeps the chart. Hiding modules from a summary switches the display to individual widgets in the group.
 
-In combined widget mode, Sam-stats shows as many widgets as fit, starting from the left of your Dashboard layout. Move your most important widgets to the front. When space runs out, Dashboard shows how many widgets are temporarily hidden. They return automatically as space opens up.
+In combined widget mode, Sam-stats shows as many widgets as fit, starting from the left of your Dashboard layout. Put your most important widget first. Sam-stats keeps requesting room for that widget even when the bar is crowded. When space runs out, Dashboard shows how many widgets are temporarily hidden. They return automatically as space opens up.
 
-To request the full width even when other menu bar items may disappear, turn on **Settings > Combined modules > Always show all widgets**. macOS decides which items stay visible. If no widgets fit, open Sam-stats from Applications to return to the settings window.
+To request the full width even when other menu bar items may disappear, turn on **Settings > Combined modules > Always show all widgets**. macOS decides which items stay visible. If macOS hides the group, open Sam-stats from Applications to change the layout.
 
 ### Permissions and prompts
 
@@ -97,7 +97,7 @@ A static audit (`make audit`, in `audit/local_only_audit.py`) fails the build if
 
 ## Releases
 
-Releases are built, Developer ID signed and notarized on Sam's own build Mac, then published here with the zip, a `SHA256SUMS` file and the source for that release. Each release's notes carry the zip's SHA-256. The tag is `local-v<version>-<build>`; the build number is what the update check compares.
+Releases are built from the tagged commit, Developer ID signed and notarized by Sam's own signing service, checked again, then published here with the zip, a `SHA256SUMS` file and the source for that release. Each release's notes carry the zip's SHA-256. The tag is `local-v<version>-<build>`; the build number is what the update check compares.
 
 ## Build
 

@@ -42,9 +42,6 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     private var status: Bool {
         Store.shared.bool(key: "CombinedModules", defaultValue: false) && !Store.shared.bool(key: "pause", defaultValue: false)
     }
-    private var spacing: CGFloat {
-        CGFloat(Int(Store.shared.string(key: "CombinedModules_spacing", defaultValue: "")) ?? 0)
-    }
     private var separator: Bool {
         Store.shared.bool(key: "CombinedModules_separator", defaultValue: false)
     }
@@ -213,27 +210,27 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
                   let bounds = info[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   MenuBarFit.isBarItem(rect, top: top, height: height, screen: screen.frame) else { return nil }
-            if info[kCGWindowIsOnscreen as String] as? Bool == true {
-                leftmost = min(leftmost, rect.minX)
-            } else {
+            guard info[kCGWindowIsOnscreen as String] as? Bool == true else {
                 hiddenEdges.append(rect.maxX)
+                return nil
             }
+            leftmost = min(leftmost, rect.minX)
             return rect
         }
-        // Keep the last measurement while the menu bar is hidden. If this OS
-        // supplies no row geometry, start with just the highest priority module.
-        guard !frames.isEmpty else {
-            if budget == nil, let width = visibleModules.first?.menuBar.view.frame.width, width > 0 {
-                budget = width
-                recalculate()
-            }
-            return
-        }
+        // During menu bar auto-hide there is no row to measure. A hidden
+        // status window must not contribute its width to the available space.
+        guard !frames.isEmpty else { return }
         let own = item.isVisible ? window?.frame : nil
-        if let own, !own.intersects(screen.frame) { return }
-        let padding = own.map { max(0, $0.width - item.length) } ?? 16
-        let contiguous = MenuBarFit.budget(area: area, items: frames, ownFrame: own, padding: padding)
-        let room = min(contiguous, max(0, leftmost - area.minX + (own?.width ?? 0) - padding))
+        let placed = own.flatMap { frame in
+            frames.contains { abs($0.minX - frame.minX) <= 1 && abs($0.width - frame.width) <= 1 } ? frame : nil
+        }
+        let padding = placed.map { max(0, $0.width - item.length) } ?? 16
+        let contiguous = MenuBarFit.budget(area: area, items: frames, ownFrame: placed, padding: padding)
+        // When Control Center hides several items at once the visible row
+        // ends much farther right than our slot. Track the slot too, so a
+        // rejected width expires when the items to our right shrink again.
+        let slotEnd = own.flatMap { $0.intersects(screen.frame) ? $0.maxX : nil } ?? area.maxX
+        let room = min(contiguous, max(0, min(slotEnd, leftmost + (placed?.width ?? 0)) - area.minX - padding))
         // Control Center animates neighbors independently. Never grow on a transient gap.
         if room > (budget ?? 0), proposedGrowth != room {
             proposedGrowth = room
@@ -244,9 +241,12 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         // On screens without a notch the foreground app's menus can also limit space.
         // Remember a rejected width to avoid repeatedly growing and shrinking.
         var next = room
-        let neighborHidden = hiddenEdges.contains { abs($0 - leftmost) <= 1 }
+        // A neighbor displaced by our last resize should trigger a smaller
+        // prefix, but unrelated offscreen windows never consume the budget.
+        let neighborHidden = placed != nil && hiddenEdges.contains { abs($0 - leftmost) <= 1 }
         if let frame = own, let window, frame.intersects(screen.frame),
-           item.length > 0, neighborHidden || (screen.visibleFrame.maxY < screen.frame.maxY && !window.occlusionState.contains(.visible)) {
+           item.length > 0, screen.visibleFrame.maxY < screen.frame.maxY,
+           neighborHidden || !window.occlusionState.contains(.visible) {
             rejection = MenuBarFit.Rejection(room: room, failedWidth: item.length)
         }
         if let cap = rejection?.budget(for: room) {
@@ -295,18 +295,18 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         }
         
         let candidates = visibleModules
-        let gap = separator ? 2 * spacing + 3 : spacing
+        let spacing: CGFloat = 4
+        let gap = separator ? 2 * spacing + 1 : spacing
         let fit = MenuBarFit(widths: candidates.map { $0.menuBar.view.frame.width }, gap: gap, budget: alwaysShowAll ? .infinity : (budget ?? 0))
         displayed = Array(candidates.prefix(fit.count))
-        MenuBarSpace.hiddenCount = budget == nil ? 0 : candidates.count - displayed.count
+        MenuBarSpace.hiddenCount = candidates.count - displayed.count
         var w: CGFloat = 0
         displayed.enumerated().forEach { (i, m) in
             if i != 0 {
-                w += self.spacing
                 if self.separator {
-                    self.view.addSubview(SeparatorLineView(frame: NSRect(x: w, y: 3, width: 1, height: Constants.Widget.height-6)))
-                    w += 3 + self.spacing
+                    self.view.addSubview(SeparatorLineView(frame: NSRect(x: w + spacing, y: 3, width: 1, height: Constants.Widget.height-6)))
                 }
+                w += gap
             }
             self.view.addSubview(m.menuBar.view)
             m.menuBar.view.setFrameOrigin(NSPoint(x: w, y: 0))

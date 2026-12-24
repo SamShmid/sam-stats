@@ -2,6 +2,12 @@
 
 Base: exelban/stats tag `v3.1.2`, commit `fa4235cd83f19f05d9369dd10c3d2ca8ab880fc6` (first fork base: `v3.1.0`, `ed5ac2677fde44fbeee9fcff557228bc7b31a440`).
 
+## Menu bar spacing and crowded menu bars (build 15)
+
+Combined widgets have a fixed four-point gap, including on each side of a separator. The spacing picker is gone and earlier spacing preferences are ignored.
+
+Combined mode counts only visible menu bar items and keeps the first Dashboard widget attached when space runs out. Other widgets return in order when space opens up. The saved layout and the full-width override are unchanged.
+
 ## Menu bar space and selected fixes (build 13)
 
 Combined widgets yield space to other apps by default. Dashboard reports the hidden count without changing the saved layout. Settings offers an override. Space estimates use local window geometry without capturing screen contents.
@@ -105,4 +111,4 @@ The app's only networking code is the update check in `Stats/ReleaseUpdates.swif
 - Bluetooth (IOBluetooth, CoreBluetooth): battery levels of paired devices over the radio.
 - The fan helper: root launchd service, local XPC with the app only.
 - `NSWorkspace` opens Calendar, Finder and Activity Monitor (local apps).
-- Outside the app: at build time on the release Mac only, notarization with Apple and the GitHub publish step.
+- Outside the app: signing and notarization with Apple on the signing service (apple-release), and on the release Mac only the GitHub publish step.

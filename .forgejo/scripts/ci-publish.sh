@@ -3,7 +3,7 @@
 # its notes to dist/release-notes.txt for the GitHub copy (ci-github.sh).
 # If a release for this tag already exists (the job is being re-run, for example
 # after adding the GitHub token), it is kept: its zip is downloaded into dist/ in
-# place of the one just built, so Forgejo and GitHub publish the same bytes.
+# place of the one just fetched, so Forgejo and GitHub publish the same bytes.
 # Needs RELEASE_TOKEN: the job's own token, or a token limited to this repository.
 # The token goes to curl on stdin (-K -), never on its command line.
 set -eu
@@ -37,18 +37,18 @@ if EXISTING="$(FJ "$API/releases/tags/$TAG" 2>/dev/null)"; then
 fi
 
 SUM="$(shasum -a 256 "$ZIP" | awk '{print $1}')"
-if /usr/bin/codesign -dv build/Build/Products/Release/Sam-stats.app 2>&1 | grep -q "Signature=adhoc"; then
-    KIND="Ad-hoc signed. Not Apple Developer ID signed, not notarized. macOS will block the first launch until you allow it in System Settings, Privacy and Security."
-elif [ -f dist/.notarized ]; then
-    KIND="Developer ID signed and notarized by Apple."
-else
-    KIND="Developer ID signed (Samuel Shmidman, YDVVF4HW49). Not notarized yet: on first open macOS asks you to confirm in System Settings, Privacy and Security."
-fi
+# ci-fetch-signed.sh put only a zip it checked as signed, notarized and stapled in dist/
+KIND="Developer ID signed and notarized by Apple."
 BODY="$(printf 'Sam-stats: local-only build of Stats. Its only outbound connection is its own update check against the GitHub releases of SamShmid/sam-stats (Settings, Updates; can be turned off).\n\n%s\n\nSHA-256: %s' "$KIND" "$SUM")"
 if [ "$TAG" = "local-v3.1.2-13" ]; then
     BODY="$(printf '%s\n\n%s\n\n%s' \
         'Combined widgets now leave room for other menu bar items. Put your favorites first in Dashboard. If nothing fits, open Sam-stats from Applications and turn on Always show all widgets in Settings to request the full width.' \
         'This update also fixes overlapping widgets, extra Clock spacing, battery charging power, CPU and fan readings, overlapping disk checks and storage used by stale history.' \
+        "$BODY")"
+fi
+if [ "$TAG" = "local-v3.1.2-15" ]; then
+    BODY="$(printf '%s\n\n%s' \
+        'Combined widgets now have consistent spacing automatically. Fixes a bug that could hide the entire group on crowded menu bars. Turn off Always show all widgets and put your most important widget first in Dashboard. Sam-stats keeps that widget in the bar and brings the others back as space opens up.' \
         "$BODY")"
 fi
 # the GitHub copy of the release (ci-github.sh) uses the same notes

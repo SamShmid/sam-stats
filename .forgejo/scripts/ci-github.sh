@@ -16,8 +16,8 @@
 # usage: ci-github.sh TAG [--check | --check-zip | --dry-run]
 #   --check:     only build and scan the public source tree (runs before anything
 #                is built or published, so a tree that fails stops the release).
-#   --check-zip: also unpack and scan the zip in dist/ (runs right after
-#                packaging, before notarization and before any release exists).
+#   --check-zip: also unpack and scan the zip in dist/ (runs right after the
+#                notarized zip is fetched, before any release exists).
 #   --dry-run:   also check the release notes, print what would be pushed and
 #                released, change nothing on GitHub (no token needed).
 # Without a mode it publishes. It can be re-run for the same tag: a tag already
