@@ -109,14 +109,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         DB.shared.flush()
     }
     
-    func applicationDidUpdate(_ notification: Notification) {
-        self.updateDockIcon()
-    }
-    
     internal func updateDockIcon() {
-        let showDockIcon = Store.shared.bool(key: "dockIcon", defaultValue: false) && NSApp.windows.contains {
-            $0.isMiniaturized || ($0.isVisible && $0.canBecomeMain)
-        }
+        let showDockIcon = Store.shared.bool(key: "dockIcon", defaultValue: false)
         let policy: NSApplication.ActivationPolicy = showDockIcon ? .regular : .accessory
         if NSApp.activationPolicy() != policy {
             NSApp.setActivationPolicy(policy)

@@ -7,6 +7,7 @@ Production source is unchanged; temporary build files are removed.
 This standalone suite is independent of the existing Xcode Tests target.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -76,6 +77,14 @@ def run(analyze=False):
     libraries = platform / "Developer/usr/lib"
     if not (frameworks / "XCTest.framework").exists():
         raise RuntimeError("XCTest requires a full Xcode installation selected with xcode-select")
+    # Keep only imported modules between test runs. A new Xcode, compiler or
+    # SDK gets a fresh cache. Deleting the directory just forces a cold build.
+    toolchain = (subprocess.check_output(["xcodebuild", "-version"]) +
+                 subprocess.check_output(["xcrun", "swiftc", "--version"]) +
+                 subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-build-version"]) +
+                 sdk.encode())
+    cache = Path.home() / "Library/Caches/Sam-stats/SMCTests" / hashlib.sha256(toolchain).hexdigest()
+    cache.mkdir(parents=True, exist_ok=True, mode=0o700)
     source = (ROOT / "SMC/smc.swift").read_text()
     # Keep production algorithms and connection lifecycle intact. Only redirect
     # OS calls in a disposable copy; never compile the live driver into tests.
@@ -94,7 +103,7 @@ def run(analyze=False):
         build = Path(directory)
         (build / "SMCUnderTest.swift").write_text(source)
         (build / "HelperUnderTest.swift").write_text(helper_source())
-        env = dict(os.environ, SWIFT_MODULECACHE_PATH=str(build / "cache"))
+        env = dict(os.environ, SWIFT_MODULECACHE_PATH=str(cache))
         for branch in ("intel", "arm64"):
             selected = [n for n in names if not n.startswith(
                 "testARM" if branch == "intel" else "testIntel")]
@@ -107,7 +116,7 @@ def run(analyze=False):
             print(f"\n{action} {len(selected)} SMC tests: {branch} branch", flush=True)
             executable = build / branch
             command = ["xcrun", "swiftc", "-sdk", sdk, "-swift-version", "5", "-g",
-                       "-module-cache-path", str(build / "cache"),
+                       "-module-cache-path", str(cache),
                        "-I", str(libraries), "-L", str(libraries),
                        "-Xlinker", "-rpath", "-Xlinker", str(libraries),
                        "-F", str(frameworks), "-Xlinker", "-rpath", "-Xlinker", str(frameworks),

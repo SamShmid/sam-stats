@@ -13,7 +13,7 @@ Requires macOS 12 or newer, Apple silicon or Intel.
 1. Download `Sam-stats-<version>.zip` from the [latest release](https://github.com/SamShmid/sam-stats/releases/latest).
 2. Double-click the zip to unzip it, then drag `Sam-stats.app` into your **Applications** folder. Run it from there: the app can only update itself when it is in a folder you can write to, and macOS runs apps opened straight from Downloads from a temporary read-only copy.
 3. Open Sam-stats. Releases are signed with a Developer ID and notarized by Apple, so macOS asks once whether you want to open an app downloaded from the internet. Click **Open**. If macOS says it cannot open the app, go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to the message about Sam-stats, and confirm ([Apple's guide](https://support.apple.com/en-us/102445)).
-4. The setup assistant opens on first launch. Sam-stats lives in the menu bar; there is no Dock icon unless you turn it on in Settings.
+4. The setup assistant opens on first launch. Sam-stats lives in the menu bar. Enable **Show icon in dock** in Settings to keep its running icon in the Dock and the app switcher even with every window closed. You do not need to pin it.
 5. On macOS 26, if no icons appear in the menu bar, allow Sam-stats under **System Settings > Menu Bar**.
 
 To check a download by hand before opening it, compare the zip's SHA-256 with the one in the release notes (also in the release's `SHA256SUMS` file), then check the signature and notarization:
@@ -33,7 +33,7 @@ Saving a new layout groups separate menu bar items into one. Reordering an exist
 
 In combined widget mode, Sam-stats shows as many widgets as fit, starting from the left of your Dashboard layout. Put your most important widget first. Sam-stats keeps requesting room for that widget even when the bar is crowded. When space runs out, Dashboard shows how many widgets are temporarily hidden. They return automatically as space opens up.
 
-To request the full width even when other menu bar items may disappear, turn on **Settings > Combined modules > Always show all widgets**. macOS decides which items stay visible. If macOS hides the group, open Sam-stats from Applications to change the layout.
+To request the full width even when other menu bar items may disappear, turn on **Settings > Combined modules > Always show all widgets**. If macOS hides the group, Sam-stats drops widgets from the end until the group fits. It tries to bring them back when space opens up. If even the first widget cannot fit, open Sam-stats from the Dock or Applications to change the layout.
 
 ### Permissions and prompts
 

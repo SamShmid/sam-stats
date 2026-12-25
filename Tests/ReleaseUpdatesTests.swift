@@ -391,14 +391,15 @@ class ReleaseUpdatesTests: XCTestCase {
         let u = ReleaseUpdates()
         u.bundleURL = fakeInstalledApp(build: installed)
         let prefix = tmp.appendingPathComponent("download", isDirectory: true).absoluteString
-        let tag = "local-v3.1.2-\(build)"
+        let tag = "local-v3.1.3-\(build)"
+        let asset = "Sam-stats-3.1.3.zip"
         let dir = tmp.appendingPathComponent("download/\(tag)")
         try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if !FileManager.default.fileExists(atPath: dir.appendingPathComponent("Sam-stats-3.1.2.zip").path) {
-            try! FileManager.default.copyItem(at: zip, to: dir.appendingPathComponent("Sam-stats-3.1.2.zip"))
+        if !FileManager.default.fileExists(atPath: dir.appendingPathComponent(asset).path) {
+            try! FileManager.default.copyItem(at: zip, to: dir.appendingPathComponent(asset))
         }
         let api = tmp.appendingPathComponent("latest.json")
-        try! releaseJSON(tag: tag, sha: sha ?? sha256(zip), prefix: prefix, draft: draft).write(to: api)
+        try! releaseJSON(tag: tag, sha: sha ?? sha256(zip), prefix: prefix, draft: draft, asset: asset).write(to: api)
         u.apiURL = api
         u.downloadPrefix = prefix
         u.tell = { _, _ in }

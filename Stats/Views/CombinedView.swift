@@ -182,7 +182,7 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     // Wait for Control Center to place the status item. Its frame can change several
     // times during one resize, and NSStatusItem.isVisible stays true under the notch.
     @objc private func scheduleFit() {
-        guard pendingFit == nil, status, !alwaysShowAll, CombinedModulesWidget.current == .widgets else { return }
+        guard pendingFit == nil, status, CombinedModulesWidget.current == .widgets else { return }
         let work = DispatchWorkItem { [weak self] in
             self?.pendingFit = nil
             self?.checkPlacement()
@@ -192,7 +192,7 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     }
 
     private func checkPlacement() {
-        guard status, !alwaysShowAll, CombinedModulesWidget.current == .widgets,
+        guard status, CombinedModulesWidget.current == .widgets,
               let item = menuBarItem, let primary = NSScreen.screens.first else { return }
         let window = item.button?.window
         let screen = item.isVisible ? window?.screen ?? primary : primary
@@ -205,11 +205,13 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] ?? []
         var leftmost = area.maxX
         var hiddenEdges = [CGFloat]()
+        var rowWidth: CGFloat = 0
         let frames = windows.compactMap { info -> CGRect? in
             guard info[kCGWindowLayer as String] as? Int == layer,
                   let bounds = info[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   MenuBarFit.isBarItem(rect, top: top, height: height, screen: screen.frame) else { return nil }
+            rowWidth += rect.width
             guard info[kCGWindowIsOnscreen as String] as? Bool == true else {
                 hiddenEdges.append(rect.maxX)
                 return nil
@@ -230,7 +232,8 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         // ends much farther right than our slot. Track the slot too, so a
         // rejected width expires when the items to our right shrink again.
         let slotEnd = own.flatMap { $0.intersects(screen.frame) ? $0.maxX : nil } ?? area.maxX
-        let room = min(contiguous, max(0, min(slotEnd, leftmost + (placed?.width ?? 0)) - area.minX - padding))
+        let free = min(contiguous, leftmost + (placed?.width ?? 0) - area.minX - padding)
+        let room = MenuBarFit.availableWidth(slot: slotEnd - area.minX - padding, free: free, prioritize: alwaysShowAll)
         // Control Center animates neighbors independently. Never grow on a transient gap.
         if room > (budget ?? 0), proposedGrowth != room {
             proposedGrowth = room
@@ -240,21 +243,31 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         proposedGrowth = nil
         // On screens without a notch the foreground app's menus can also limit space.
         // Remember a rejected width to avoid repeatedly growing and shrinking.
+        // In priority mode Control Center can swap our slot with displaced
+        // neighbors. Only retry a rejected width when the other items take
+        // less space, counting them even while temporarily offscreen.
+        let recoveryRoom = alwaysShowAll ? area.width - rowWidth + (own?.width ?? 0) : room
         var next = room
         // A neighbor displaced by our last resize should trigger a smaller
         // prefix, but unrelated offscreen windows never consume the budget.
-        let neighborHidden = placed != nil && hiddenEdges.contains { abs($0 - leftmost) <= 1 }
+        let neighborHidden = !alwaysShowAll && placed != nil && hiddenEdges.contains { abs($0 - leftmost) <= 1 }
         if let frame = own, let window, frame.intersects(screen.frame),
            item.length > 0, screen.visibleFrame.maxY < screen.frame.maxY,
            neighborHidden || !window.occlusionState.contains(.visible) {
-            rejection = MenuBarFit.Rejection(room: room, failedWidth: item.length)
+            rejection = MenuBarFit.Rejection(room: recoveryRoom, failedWidth: item.length)
         }
-        if let cap = rejection?.budget(for: room) {
+        if let cap = rejection?.budget(for: room, recoveryRoom: recoveryRoom) {
             next = cap
         } else {
             rejection = nil
         }
-        guard budget != next else { return }
+        guard budget != next else {
+            // A minimum-width item can still be hidden by macOS.
+            if window != nil, screen.visibleFrame.maxY < screen.frame.maxY {
+                MenuBarSpace.hiddenCount = visibleModules.count - (placed == nil ? 0 : displayed.count)
+            }
+            return
+        }
         budget = next
         recalculate()
     }
@@ -271,7 +284,7 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         self.menuBarItem?.button?.toolTip = localizedString("Combined modules")
         self.menuBarItem?.button?.setAccessibilityLabel(localizedString("Combined modules"))
         
-        if CombinedModulesWidget.current != .widgets || alwaysShowAll {
+        if CombinedModulesWidget.current != .widgets {
             resetFit()
             showItem()
         } else if fitTimer == nil {
@@ -297,7 +310,7 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
         let candidates = visibleModules
         let spacing: CGFloat = 4
         let gap = separator ? 2 * spacing + 1 : spacing
-        let fit = MenuBarFit(widths: candidates.map { $0.menuBar.view.frame.width }, gap: gap, budget: alwaysShowAll ? .infinity : (budget ?? 0))
+        let fit = MenuBarFit(widths: candidates.map { $0.menuBar.view.frame.width }, gap: gap, budget: budget ?? (alwaysShowAll ? .infinity : 0))
         displayed = Array(candidates.prefix(fit.count))
         MenuBarSpace.hiddenCount = candidates.count - displayed.count
         var w: CGFloat = 0
@@ -447,6 +460,7 @@ internal class CombinedView: NSObject, NSGestureRecognizerDelegate {
     }
     
     @objc private func listenForModuleRearrrange() {
+        rejection = nil
         self.recalculate()
     }
 }

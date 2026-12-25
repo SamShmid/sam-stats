@@ -147,7 +147,7 @@ class ApplicationSettings: NSStackView {
             PreferencesRow(localizedString("Menu bar"), component: self.combinedDisplay),
             PreferencesRow(
                 localizedString("Always show all widgets"),
-                localizedString("This may hide other menu bar items."),
+                localizedString("macOS may hide other items. Sam-stats shrinks if needed."),
                 component: self.switchView(
                     action: #selector(self.toggleAlwaysShowAllWidgets),
                     state: self.alwaysShowAllWidgets
@@ -282,11 +282,10 @@ class ApplicationSettings: NSStackView {
         self.temperatureUnitsValue = key
     }
     
-    @objc private func toggleDock(_ sender: NSButton) {
-        let state = sender.state
-        Store.shared.set(key: "dockIcon", value: state == NSControl.StateValue.on)
-        NSApp.updateWindows()
-        if state == .off {
+    @objc private func toggleDock(_ sender: NSSwitch) {
+        Store.shared.set(key: "dockIcon", value: sender.state == .on)
+        (NSApp.delegate as? AppDelegate)?.updateDockIcon()
+        if sender.state == .off {
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
     }

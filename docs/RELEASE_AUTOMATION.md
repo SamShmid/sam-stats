@@ -14,9 +14,13 @@
 - `.forgejo/workflows/build.yml`: audit, sensor tests and an unsigned build on every push to `local-only`.
 - Public copy: GitHub `SamShmid/sam-stats`. It gets a cleaned copy of the source and the same releases. Nothing is ever pushed there by hand after the first import.
 
-## Dock smoke check
+## Dock and menu bar smoke check
 
-Before signing, use the built app in a disposable Mac account with setup completed and widgets active. Pin that copy. Check that a single Dock click opens the dashboard from a stopped app. Close the window, switch to another app, then click the pin. The window must be frontmost. Repeat immediately after launch and with the window minimized. Repeated clicks must leave one process and one settings window. Check that login still starts the widgets quietly. Repeat with the signed archive before replacing an installed version.
+Use a disposable Mac account with setup completed and widgets active. Run these checks before signing and on the signed archive before publishing.
+
+1. Start **unpinned** with Show icon in dock enabled. Launch with `--background`. Confirm one running tile, one process and no settings window. Click the tile, close the window, switch apps and check the tile remains. Reopen immediately and after minimizing. Each click must bring the same window forward. Confirm turning the preference off removes the unpinned tile and turning it on restores it.
+2. Enable Always show all widgets and crowd the menu bar until the full group disappears. Verify that actual readings return in saved order, the Dashboard reports the missing count and the group expands when space returns. Repeat with the override off. Check the visible status windows, not just the requested widths. A VM without a notch cannot validate a physical notch.
+3. Pin the app and quit it. Check that one click launches it and opens the dashboard. Repeat after a quiet login or update. Check that only one process and one settings window exist.
 
 ## A release, step by step
 

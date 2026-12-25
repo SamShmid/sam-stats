@@ -99,6 +99,29 @@ extension KitTests {
         XCTAssertEqual(fit(leftEdge: 919).count, 1)
     }
 
+    func testMenuBarFitPriorityRespectsTheNotch() {
+        let widths: [CGFloat] = [30, 35, 35, 35, 35, 59]
+        func fit(_ end: CGFloat, _ priority: Bool, gap: CGFloat = 4) -> MenuBarFit {
+            let room = MenuBarFit.availableWidth(slot: end - 850 - 16, free: 47, prioritize: priority)
+            return MenuBarFit(widths: widths, gap: gap, budget: room)
+        }
+        XCTAssertEqual(fit(1132, false).count, 1)
+        XCTAssertEqual(fit(1132, true).count, 6)
+        XCTAssertEqual(fit(1132, true, gap: 9).count, 5)
+        let rejected = MenuBarFit.Rejection(room: 266, failedWidth: 249)
+        XCTAssertEqual(MenuBarFit(widths: widths, gap: 4, budget: rejected.budget(for: 266)!).count, 5)
+        XCTAssertEqual(fit(1000, true).count, 3)
+        XCTAssertEqual(fit(1208, true).count, 6)
+    }
+
+    func testMenuBarFitPrioritySlotSwap() {
+        // A 259pt hidden item shrinks to 196pt. Two neighbors swap sides.
+        let rejected = MenuBarFit.Rejection(room: 1024 - (259 + 116 + 31 + 42 + 154) + 259, failedWidth: 243)
+        let unchanged: CGFloat = 1024 - (116 + 31 + 196 + 42 + 154) + 196
+        XCTAssertEqual(rejected.budget(for: 828 - 16, recoveryRoom: unchanged), 242)
+        XCTAssertNil(rejected.budget(for: 828 - 16, recoveryRoom: unchanged + 116))
+    }
+
     func testMenuBarFitRecovery() {
         let rejection = MenuBarFit.Rejection(room: 100, failedWidth: 100)
         XCTAssertEqual(rejection.budget(for: 100), 99)

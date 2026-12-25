@@ -56,6 +56,11 @@ if [ "$TAG" = "local-v3.1.2-16" ]; then
         'Clicking Sam-stats in the Dock brings the dashboard or your current settings to the front, even right after launch or when minimized.' \
         "$BODY")"
 fi
+if [ "$TAG" = "local-v3.1.2-17" ] || [ "$TAG" = "local-v3.1.3-18" ]; then
+    BODY="$(printf '%s\n\n%s' \
+        'Show icon in dock now keeps Sam-stats in the Dock after you close the window and after background launches. If macOS hides the full menu bar group, Sam-stats now shrinks it even with Always show all widgets enabled. Your widget order stays the same.' \
+        "$BODY")"
+fi
 # the GitHub copy of the release (ci-github.sh) uses the same notes
 printf '%s\n' "$BODY" > dist/release-notes.txt
 JSON="$(/usr/bin/python3 -c 'import json,sys; print(json.dumps({"tag_name": sys.argv[1], "name": sys.argv[1], "body": sys.argv[2], "prerelease": True}))' "$TAG" "$BODY")"

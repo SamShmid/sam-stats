@@ -500,6 +500,11 @@ public struct MenuBarFit: Equatable {
         self.width = used
     }
 
+    // Priority can displace neighbors, but cannot extend our slot behind the notch.
+    public static func availableWidth(slot: CGFloat, free: CGFloat, prioritize: Bool) -> CGFloat {
+        max(0, prioritize ? slot : min(slot, free))
+    }
+
     // A rejected layout limits the next attempt, even if space temporarily drops to zero.
     public struct Rejection {
         let room: CGFloat
@@ -510,8 +515,8 @@ public struct MenuBarFit: Equatable {
             self.limit = max(0, failedWidth - 1)
         }
 
-        public func budget(for available: CGFloat) -> CGFloat? {
-            available <= room + 2 ? min(available, limit) : nil
+        public func budget(for available: CGFloat, recoveryRoom: CGFloat? = nil) -> CGFloat? {
+            (recoveryRoom ?? available) <= room + 2 ? min(available, limit) : nil
         }
     }
 
